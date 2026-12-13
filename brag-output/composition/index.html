@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>GUARD — Forensic Media Intelligence (60s Working Demo)</title>
+    <!-- Google Fonts for Cinzel, Plus Jakarta Sans, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --signal-blue: #00539B;
+        --deep-signal: #002D57;
+        --soft-signal: #82B9E9;
+        --accent-glow: rgba(0, 83, 155, 0.15);
+        --porcelain: #FFFFFF;
+        --porcelain-bg: #F8FAFC;
+        --porcelain-surface: rgba(255, 255, 255, 0.95);
+        --border-color: #CBD5E1;
+        --border-signal: rgba(0, 83, 155, 0.22);
+        --text-main: #0F172A;
+        --text-muted: #475569;
+        --synthetic-red: #DA1C46;
+        --synthetic-bg: #FFF1F2;
+        --authentic-green: #047857;
+        --authentic-bg: #F0FDF4;
+        --font-heading: 'Cinzel', Georgia, serif;
+        --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        --font-mono: 'JetBrains Mono', monospace;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background-color: var(--porcelain-bg);
+        font-family: var(--font-sans);
+        color: var(--text-main);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 25%, #FFFFFF 0%, #F1F5F9 65%, #E2E8F0 100%);
+      }
+
+      /* Subtle Luxury Porcelain Micro-Grid */
+      .bg-grid {
+        position: absolute;
+        inset: 0;
+        background-image: 
+          linear-gradient(to right, rgba(0, 83, 155, 0.035) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(0, 83, 155, 0.035) 1px, transparent 1px);
+        background-size: 48px 48px;
+        pointer-events: none;
+      }
+
+      /* Ambient Radial Glow */
+      .ambient-glow {
+        position: absolute;
+        width: 1200px;
+        height: 800px;
+        left: 360px;
+        top: 140px;
+        background: radial-gradient(circle, rgba(130, 185, 233, 0.16) 0%, rgba(0, 83, 155, 0.04) 50%, transparent 75%);
+        filter: blur(80px);
+        pointer-events: none;
+        border-radius: 50%;
+      }
+
+      /* Global Header Navigation */
+      header.top-nav {
+        position: absolute;
+        top: 36px;
+        left: 70px;
+        right: 70px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 32px;
+        background: var(--porcelain-surface);
+        backdrop-filter: blur(16px);
+        border: 1px solid var(--border-color);
+        border-radius: 14px;
+        box-shadow: 0 10px 25px -5px rgba(0, 83, 155, 0.05);
+        z-index: 100;
+      }
+
+      .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .brand-badge {
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, var(--signal-blue), var(--deep-signal));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #FFFFFF;
+        font-family: var(--font-heading);
+        font-size: 19px;
+        font-weight: 900;
+        box-shadow: 0 4px 12px rgba(0, 83, 155, 0.3);
+      }
+
+      .brand-title {
+        font-family: var(--font-heading);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--signal-blue);
+      }
+
+      .brand-tag {
+        font-size: 11px;
+        font-family: var(--font-mono);
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: rgba(0, 83, 155, 0.08);
+        color: var(--signal-blue);
+        letter-spacing: 0.06em;
+        font-weight: 600;
+      }
+
+      .nav-telemetry {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .telemetry-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .live-pulse {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: var(--authentic-green);
+        box-shadow: 0 0 10px var(--authentic-green);
+      }
+
+      /* Master Scene Container */
+      .scene {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 120px 70px 50px 70px;
+        opacity: 0;
+        visibility: hidden;
+      }
+
+      .scene-header {
+        text-align: center;
+        margin-bottom: 20px;
+      }
+
+      .scene-kicker {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--signal-blue);
+        margin-bottom: 6px;
+      }
+
+      .scene-title {
+        font-family: var(--font-heading);
+        font-size: 38px;
+        color: var(--text-main);
+        font-weight: 700;
+      }
+
+      /* ACT 1: STREAM INGESTION & WORKSPACE (0.0s - 12.0s) */
+      .act1-workspace {
+        display: grid;
+        grid-template-columns: 380px 1fr;
+        gap: 28px;
+        width: 1460px;
+        height: 580px;
+      }
+
+      .sidebar-sim {
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 15px 35px -10px rgba(0, 83, 155, 0.07);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .sim-group-title {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--signal-blue);
+        font-weight: 700;
+      }
+
+      .sim-control {
+        background: #F1F5F9;
+        border: 1px solid #CBD5E1;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--text-main);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .sim-slider-bar {
+        height: 6px;
+        background: #E2E8F0;
+        border-radius: 3px;
+        position: relative;
+        overflow: hidden;
+      }
+      .sim-slider-fill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 50%;
+        background: var(--signal-blue);
+      }
+
+      .ingest-card-large {
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-signal);
+        border-radius: 20px;
+        box-shadow: 0 25px 60px -15px rgba(0, 83, 155, 0.12);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .card-header-bar {
+        height: 44px;
+        background: rgba(248, 250, 252, 0.95);
+        border-bottom: 1px solid var(--border-color);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .window-dots {
+        display: flex;
+        gap: 7px;
+      }
+      .window-dots span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #CBD5E1;
+      }
+      .window-dots span:nth-child(1) { background: #FDA4AF; }
+      .window-dots span:nth-child(2) { background: #FDE047; }
+      .window-dots span:nth-child(3) { background: #86EFAC; }
+
+      .ingest-viewport {
+        flex: 1;
+        position: relative;
+        background: #091322;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .face-canvas-container {
+        position: relative;
+        width: 360px;
+        height: 380px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .synthetic-portrait {
+        width: 280px;
+        height: 340px;
+        border-radius: 140px / 170px;
+        background: linear-gradient(145deg, #1E293B, #0F172A);
+        position: relative;
+        border: 2px solid rgba(130, 185, 233, 0.4);
+        box-shadow: 0 0 35px rgba(0, 83, 155, 0.4);
+        overflow: hidden;
+      }
+
+      .mesh-grid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(130, 185, 233, 0.3) 1px, transparent 1px);
+        background-size: 16px 16px;
+      }
+
+      .scan-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 3px;
+        background: linear-gradient(90deg, transparent, #82B9E9, #FFFFFF, #82B9E9, transparent);
+        box-shadow: 0 0 16px #82B9E9;
+        z-index: 20;
+      }
+
+      .facial-landmarks {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .landmark-box {
+        position: absolute;
+        border: 1px dashed var(--soft-signal);
+        border-radius: 4px;
+        background: rgba(0, 83, 155, 0.15);
+      }
+      .landmark-eyes { top: 120px; left: 60px; width: 160px; height: 44px; }
+      .landmark-mouth { top: 220px; left: 85px; width: 110px; height: 42px; }
+      .landmark-seam { top: 40px; left: 20px; width: 240px; height: 270px; border-color: rgba(218, 28, 70, 0.6); }
+
+      .stream-badge {
+        position: absolute;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        background: rgba(15, 23, 42, 0.88);
+        color: #F8FAFC;
+        border: 1px solid rgba(130, 185, 233, 0.3);
+        border-radius: 8px;
+        padding: 8px 14px;
+        backdrop-filter: blur(8px);
+      }
+      .stream-badge.top-left { top: 20px; left: 20px; }
+      .stream-badge.bottom-right { bottom: 20px; right: 20px; }
+      .stream-badge.bottom-left { bottom: 20px; left: 20px; color: var(--soft-signal); }
+
+      /* ACT 2: TRIPLE INSPECTION VIEW (12.0s - 26.0s) */
+      .triple-view-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+        width: 1480px;
+        height: 430px;
+        margin-bottom: 20px;
+      }
+
+      .triple-card {
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 12px 30px -8px rgba(0, 83, 155, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .triple-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .triple-name {
+        font-family: var(--font-heading);
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--signal-blue);
+      }
+
+      .triple-badge {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-weight: 700;
+        background: rgba(0, 83, 155, 0.08);
+        color: var(--signal-blue);
+      }
+      .triple-badge.alert {
+        background: var(--synthetic-bg);
+        color: var(--synthetic-red);
+        border: 1px solid rgba(218, 28, 70, 0.3);
+      }
+
+      .triple-viewport {
+        flex: 1;
+        background: #0B132B;
+        border-radius: 12px;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(0, 83, 155, 0.2);
+      }
+
+      .heat-contour {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(26px);
+        opacity: 0.85;
+      }
+      .heat-seam-1 {
+        width: 180px;
+        height: 130px;
+        top: 40px;
+        background: radial-gradient(circle, #DA1C46 0%, #FB7185 40%, #00539B 80%, transparent 100%);
+      }
+      .heat-seam-2 {
+        width: 200px;
+        height: 100px;
+        bottom: 50px;
+        background: radial-gradient(circle, #F43F5E 0%, #FDA4AF 50%, #38BDF8 80%, transparent 100%);
+      }
+
+      .fft-circles {
+        position: absolute;
+        width: 200px;
+        height: 200px;
+        border-radius: 50%;
+        border: 1px dashed rgba(130, 185, 233, 0.3);
+      }
+      .fft-circles.c2 { width: 130px; height: 130px; border-color: rgba(0, 83, 155, 0.5); }
+      .fft-circles.c3 { width: 70px; height: 70px; border-color: rgba(218, 28, 70, 0.7); }
+      .fft-crosshair-x { position: absolute; width: 100%; height: 1px; background: rgba(130, 185, 233, 0.2); }
+      .fft-crosshair-y { position: absolute; height: 100%; width: 1px; background: rgba(130, 185, 233, 0.2); }
+      .fft-energy-burst {
+        position: absolute;
+        width: 120px;
+        height: 120px;
+        background: radial-gradient(circle, #FFFFFF 0%, #38BDF8 30%, #DA1C46 70%, transparent 100%);
+        filter: blur(12px);
+        opacity: 0.9;
+      }
+
+      .four-metrics-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 20px;
+        width: 1480px;
+      }
+
+      .metric-tile {
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        padding: 16px 20px;
+        box-shadow: 0 6px 20px -5px rgba(0, 83, 155, 0.05);
+      }
+      .metric-tile-lbl {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+      }
+      .metric-tile-val {
+        font-family: var(--font-mono);
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--signal-blue);
+      }
+      .metric-tile-val.alert { color: var(--synthetic-red); }
+
+      /* ACT 3: PERTURBATION STABILITY (26.0s - 38.0s) */
+      .stress-card {
+        width: 1400px;
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 20px;
+        padding: 32px 40px;
+        box-shadow: 0 20px 50px -10px rgba(0, 83, 155, 0.09);
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .editorial-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-family: var(--font-mono);
+        font-size: 14px;
+      }
+      .editorial-table th {
+        text-align: left;
+        padding: 14px 18px;
+        background: #F1F5F9;
+        color: var(--signal-blue);
+        border-bottom: 2px solid var(--border-color);
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .editorial-table td {
+        padding: 16px 18px;
+        border-bottom: 1px solid #E2E8F0;
+        color: var(--text-main);
+      }
+      .editorial-tag {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .editorial-tag.authentic {
+        background: var(--authentic-bg);
+        color: var(--authentic-green);
+        border: 1px solid rgba(4, 120, 87, 0.3);
+      }
+
+      .stability-banner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--authentic-bg);
+        border: 1px solid rgba(4, 120, 87, 0.3);
+        border-radius: 12px;
+        padding: 16px 24px;
+        color: var(--authentic-green);
+        font-family: var(--font-mono);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      /* ACT 4: VIDEO FORENSICS & TEMPORAL FLICKER (38.0s - 50.0s) */
+      .timeline-card {
+        width: 1440px;
+        height: 240px;
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 18px;
+        padding: 24px 32px;
+        box-shadow: 0 15px 40px -10px rgba(0, 83, 155, 0.08);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+
+      .timeline-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .timeline-title {
+        font-family: var(--font-heading);
+        font-size: 18px;
+        color: var(--signal-blue);
+        letter-spacing: 0.05em;
+      }
+
+      .waveform-container {
+        height: 120px;
+        width: 100%;
+        position: relative;
+        background: #091322;
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+      }
+
+      .waveform-svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      .timeline-scrubber {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: #FFFFFF;
+        box-shadow: 0 0 12px #FFFFFF;
+        left: 0;
+      }
+
+      .anomaly-deck {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 28px;
+        width: 1440px;
+      }
+
+      .anomaly-card {
+        background: var(--porcelain-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        padding: 22px;
+        box-shadow: 0 10px 30px -5px rgba(0, 83, 155, 0.06);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .anomaly-badge {
+        align-self: flex-start;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 6px;
+        background: var(--synthetic-bg);
+        color: var(--synthetic-red);
+        border: 1px solid rgba(218, 28, 70, 0.3);
+      }
+
+      .anomaly-card-title {
+        font-family: var(--font-sans);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--text-main);
+      }
+
+      .anomaly-stat {
+        font-family: var(--font-mono);
+        font-size: 13px;
+        color: var(--text-muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      .anomaly-stat span.val {
+        color: var(--synthetic-red);
+        font-weight: 700;
+      }
+
+      /* ACT 5: FINAL VERDICT & OUTRO (50.0s - 60.0s) */
+      .verdict-box {
+        width: 1140px;
+        background: var(--porcelain);
+        border: 2px solid rgba(218, 28, 70, 0.4);
+        border-radius: 24px;
+        padding: 48px 60px;
+        box-shadow: 0 30px 80px -20px rgba(218, 28, 70, 0.15), 0 0 0 1px rgba(218, 28, 70, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .verdict-left {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .verdict-tag {
+        align-self: flex-start;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--synthetic-bg);
+        color: var(--synthetic-red);
+        font-family: var(--font-mono);
+        font-weight: 800;
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(218, 28, 70, 0.3);
+      }
+
+      .verdict-title {
+        font-family: var(--font-heading);
+        font-size: 46px;
+        font-weight: 800;
+        color: var(--synthetic-red);
+        letter-spacing: 0.02em;
+        line-height: 1.1;
+      }
+
+      .verdict-desc {
+        font-size: 18px;
+        color: var(--text-muted);
+        max-width: 560px;
+        line-height: 1.5;
+        font-weight: 500;
+      }
+
+      .verdict-score-block {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 40px;
+        border-radius: 20px;
+        background: linear-gradient(145deg, #FFF1F2, #FFFFFF);
+        border: 1px solid rgba(218, 28, 70, 0.25);
+        box-shadow: 0 10px 25px rgba(218, 28, 70, 0.08);
+      }
+
+      .score-num {
+        font-family: var(--font-mono);
+        font-size: 72px;
+        font-weight: 900;
+        color: var(--synthetic-red);
+        line-height: 1;
+        letter-spacing: -0.04em;
+      }
+
+      .score-lbl {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        margin-top: 8px;
+        font-weight: 600;
+      }
+
+      /* Final Brand Outro */
+      .brand-outro {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 40%, #FFFFFF 0%, #F8FAFC 70%, #E2E8F0 100%);
+        z-index: 200;
+        opacity: 0;
+        visibility: hidden;
+      }
+
+      .outro-shield {
+        width: 90px;
+        height: 90px;
+        border-radius: 24px;
+        background: linear-gradient(135deg, var(--signal-blue), var(--deep-signal));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 16px 40px rgba(0, 83, 155, 0.35);
+        margin-bottom: 24px;
+      }
+
+      .outro-shield svg {
+        width: 52px;
+        height: 52px;
+        fill: #FFFFFF;
+      }
+
+      .outro-name {
+        font-family: var(--font-heading);
+        font-size: 76px;
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        color: var(--signal-blue);
+        margin-bottom: 12px;
+        text-shadow: 0 4px 20px rgba(0, 83, 155, 0.15);
+      }
+
+      .outro-tagline {
+        font-family: var(--font-sans);
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--text-muted);
+        letter-spacing: 0.02em;
+        margin-bottom: 32px;
+        text-align: center;
+      }
+
+      .outro-cta-badge {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 28px;
+        background: var(--signal-blue);
+        color: #FFFFFF;
+        border-radius: 30px;
+        font-family: var(--font-mono);
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        box-shadow: 0 10px 30px rgba(0, 83, 155, 0.35);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The Root Composition Container -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="60" data-width="1920" data-height="1080">
+      
+      <!-- Audio Tracks inside Root with unique IDs -->
+      <audio id="bg-music" data-start="0" data-duration="60" data-track-index="10" data-volume="0.32" src="assets/music/track.mp3"></audio>
+      <audio id="sfx-switch-1" data-start="0.5" data-volume="0.65" src="assets/sfx/switch.ogg"></audio>
+      <audio id="sfx-bong-1" data-start="1.5" data-volume="0.60" src="assets/sfx/bong.ogg"></audio>
+      <audio id="sfx-switch-2" data-start="12.0" data-volume="0.70" src="assets/sfx/switch.ogg"></audio>
+      <audio id="sfx-glitch-1" data-start="14.5" data-volume="0.65" src="assets/sfx/glitch.ogg"></audio>
+      <audio id="sfx-click-1" data-start="26.0" data-volume="0.65" src="assets/sfx/click.ogg"></audio>
+      <audio id="sfx-select-1" data-start="28.5" data-volume="0.75" src="assets/sfx/select.ogg"></audio>
+      <audio id="sfx-switch-3" data-start="38.0" data-volume="0.70" src="assets/sfx/switch.ogg"></audio>
+      <audio id="sfx-click-2" data-start="41.5" data-volume="0.65" src="assets/sfx/click.ogg"></audio>
+      <audio id="sfx-click-3" data-start="44.5" data-volume="0.65" src="assets/sfx/click.ogg"></audio>
+      <audio id="sfx-click-4" data-start="47.5" data-volume="0.65" src="assets/sfx/click.ogg"></audio>
+      <audio id="sfx-select-2" data-start="50.0" data-volume="0.80" src="assets/sfx/select.ogg"></audio>
+      <audio id="sfx-bong-2" data-start="56.5" data-volume="0.75" src="assets/sfx/bong.ogg"></audio>
+
+      <div class="bg-grid"></div>
+      <div class="ambient-glow"></div>
+
+      <!-- Top Persistent Navigation Bar -->
+      <header class="top-nav" id="main-nav">
+        <div class="nav-brand">
+          <div class="brand-badge">G</div>
+          <div class="brand-title">GUARD</div>
+          <span class="brand-tag">FORENSIC ENGINE v2.4</span>
+        </div>
+        <div class="nav-telemetry">
+          <div class="telemetry-item">
+            <span class="live-pulse"></span>
+            <span>STREAM ACTIVE: 1080p @ 60FPS</span>
+          </div>
+          <div class="telemetry-item">
+            <span>MODEL: MULTI-MODAL VIT + CONVNEXT</span>
+          </div>
+          <div class="telemetry-item">
+            <span>CUDA FP16: NVIDIA RTX 3050</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ACT 1: INGESTION & WORKSPACE CONFIG (0.0s - 12.0s) -->
+      <section id="act-1" class="scene">
+        <div class="scene-header">
+          <div class="scene-kicker">STAGE 01 // ARCHITECTURE & INGESTION</div>
+          <h2 class="scene-title">INITIALIZING MULTI-MODAL PIPELINE</h2>
+        </div>
+        <div class="act1-workspace">
+          <!-- Left Simulator Sidebar -->
+          <div class="sidebar-sim" id="sidebar-controls">
+            <div class="sim-group-title">Inference Engine Configuration</div>
+            <div class="sim-control">
+              <span data-layout-ignore="true">Backbone:</span>
+              <strong style="color: var(--signal-blue);">Hybrid Consensus</strong>
+            </div>
+            <div class="sim-control">
+              <span data-layout-ignore="true">Hardware:</span>
+              <strong style="color: var(--authentic-green);">CUDA FP16</strong>
+            </div>
+            <div class="sim-control">
+              <span data-layout-ignore="true">Domain Mode:</span>
+              <span>Photographic / Social</span>
+            </div>
+            <div class="sim-group-title" style="margin-top: 8px;">Decision Threshold</div>
+            <div class="sim-slider-bar"><div class="sim-slider-fill"></div></div>
+            <div style="font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between;">
+              <span data-layout-ignore="true">Balanced Profile</span>
+              <strong style="color: var(--signal-blue);">0.50 &tau;</strong>
+            </div>
+          </div>
+
+          <!-- Right Large Ingestion Preview -->
+          <div class="ingest-card-large" id="act1-ingest-card">
+            <div class="card-header-bar" data-layout-ignore="true">
+              <div class="window-dots"><span></span><span></span><span></span></div>
+              <div>STREAM BUFFER // MEDIAPIPE FACE TRACKING &bull; 1080p60</div>
+              <div>LATENT DIM: 1024</div>
+            </div>
+            <div class="ingest-viewport">
+              <div class="stream-badge top-left" data-layout-ignore="true">BENCHMARK: DFDC FACE-SWAP DEEPFAKE</div>
+              <div class="stream-badge bottom-left" data-layout-ignore="true">ALIGNMENT: AUTO-LANDMARK NORMALIZATION</div>
+              <div class="stream-badge bottom-right" data-layout-ignore="true">EXTRACTION CONFIDENCE: 99.8%</div>
+
+              <div class="face-canvas-container">
+                <div class="synthetic-portrait">
+                  <div class="mesh-grid"></div>
+                  <div class="facial-landmarks">
+                    <div class="landmark-box landmark-eyes"></div>
+                    <div class="landmark-box landmark-mouth"></div>
+                    <div class="landmark-box landmark-seam"></div>
+                  </div>
+                </div>
+                <div class="scan-line" id="reticle-scan"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 2: TRIPLE INSPECTION VIEW (12.0s - 26.0s) -->
+      <section id="act-2" class="scene">
+        <div class="scene-header">
+          <div class="scene-kicker">STAGE 02 // SPATIAL & SPECTRAL ARTIFACT INSPECTION</div>
+          <h2 class="scene-title">TRIPLE-EVIDENCE FORENSIC DECOMPOSITION</h2>
+        </div>
+        <div class="triple-view-grid">
+          <!-- Card 1: Original Input -->
+          <div class="triple-card" id="triple-card-1">
+            <div class="triple-header">
+              <div class="triple-name">ORIGINAL VIDEO FRAME</div>
+              <div class="triple-badge">INPUT: 1080P RGB</div>
+            </div>
+            <div class="triple-viewport">
+              <div class="synthetic-portrait" style="width: 200px; height: 250px; border-radius: 100px / 125px;">
+                <div class="mesh-grid"></div>
+              </div>
+              <div data-layout-ignore="true" style="position: absolute; bottom: 12px; font-family: var(--font-mono); font-size: 11px; color: var(--soft-signal);">
+                Frame #42 &bull; Visual Seam Imperceptible
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Grad-CAM Saliency -->
+          <div class="triple-card" id="triple-card-2">
+            <div class="triple-header">
+              <div class="triple-name">GRAD-CAM SPATIAL SALIENCY</div>
+              <div class="triple-badge alert">HOTSPOT DETECTED</div>
+            </div>
+            <div class="triple-viewport">
+              <div class="heat-contour heat-seam-1"></div>
+              <div class="heat-contour heat-seam-2"></div>
+              <div data-layout-ignore="true" style="position: absolute; color: #FFFFFF; font-family: var(--font-mono); font-size: 12px; text-shadow: 0 2px 4px rgba(0,0,0,0.8);">
+                Layer: ConvNeXt.Stage4.Block3
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: 2D Fourier Magnitude Spectrum -->
+          <div class="triple-card" id="triple-card-3">
+            <div class="triple-header">
+              <div class="triple-name">2D FOURIER SPECTRUM (FFT)</div>
+              <div class="triple-badge alert">HIGH-FREQ DECAY</div>
+            </div>
+            <div class="triple-viewport">
+              <div class="fft-crosshair-x"></div>
+              <div class="fft-crosshair-y"></div>
+              <div class="fft-circles"></div>
+              <div class="fft-circles c2"></div>
+              <div class="fft-circles c3"></div>
+              <div class="fft-energy-burst"></div>
+              <div data-layout-ignore="true" style="position: absolute; bottom: 12px; font-family: var(--font-mono); font-size: 11px; color: var(--soft-signal);">
+                Azimuthal Integral: &Delta; -41.7 dB
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Telemetry Metrics Row -->
+        <div class="four-metrics-row">
+          <div class="metric-tile" id="mtile-1">
+            <div class="metric-tile-lbl">ViT Attention Score</div>
+            <div class="metric-tile-val alert">98.4% AI</div>
+          </div>
+          <div class="metric-tile" id="mtile-2">
+            <div class="metric-tile-lbl">Fourier Spectral Fit</div>
+            <div class="metric-tile-val alert">0.58 R&sup2; (Anomalous)</div>
+          </div>
+          <div class="metric-tile" id="mtile-3">
+            <div class="metric-tile-lbl">Camera Sensor Noise</div>
+            <div class="metric-tile-val alert">0.8 Var (Smoothing)</div>
+          </div>
+          <div class="metric-tile" id="mtile-4">
+            <div class="metric-tile-lbl">Domain Consensus</div>
+            <div class="metric-tile-val">Synthetic Profile</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 3: PERTURBATION STABILITY (26.0s - 38.0s) -->
+      <section id="act-3" class="scene">
+        <div class="scene-header">
+          <div class="scene-kicker">STAGE 03 // TRANSMISSION RESILIENCE ANALYSIS</div>
+          <h2 class="scene-title">IN-MEMORY PERTURBATION STRESS TEST</h2>
+        </div>
+        <div class="stress-card" id="stress-table-card" data-hold="true">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Perturbation Variant</th>
+                <th>Transformation Parameters</th>
+                <th>Classification</th>
+                <th>AI Likelihood</th>
+                <th>Delta (&Delta;)</th>
+                <th>Stability</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Lossy JPEG Compression</strong></td>
+                <td>Quality: 65, Subsampling: 4:2:0</td>
+                <td><code style="color: var(--synthetic-red);">SYNTHETIC</code></td>
+                <td><strong>98.1%</strong></td>
+                <td style="color: var(--signal-blue);">+0.2%</td>
+                <td><span class="editorial-tag authentic">Consistent</span></td>
+              </tr>
+              <tr>
+                <td><strong>Gaussian Noise Injection</strong></td>
+                <td>&sigma; = 15.0, Mean: 0</td>
+                <td><code style="color: var(--synthetic-red);">SYNTHETIC</code></td>
+                <td><strong>96.9%</strong></td>
+                <td style="color: var(--signal-blue);">-1.0%</td>
+                <td><span class="editorial-tag authentic">Consistent</span></td>
+              </tr>
+              <tr>
+                <td><strong>Bilinear Resampling</strong></td>
+                <td>Downscale 50% &rarr; Upscale 200%</td>
+                <td><code style="color: var(--synthetic-red);">SYNTHETIC</code></td>
+                <td><strong>97.4%</strong></td>
+                <td style="color: var(--signal-blue);">-0.5%</td>
+                <td><span class="editorial-tag authentic">Consistent</span></td>
+              </tr>
+              <tr>
+                <td><strong>Gaussian Spatial Blur</strong></td>
+                <td>Kernel: 5&times;5, &sigma; = 1.2</td>
+                <td><code style="color: var(--synthetic-red);">SYNTHETIC</code></td>
+                <td><strong>97.8%</strong></td>
+                <td style="color: var(--signal-blue);">-0.1%</td>
+                <td><span class="editorial-tag authentic">Consistent</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="stability-banner">
+            <span class="live-pulse"></span>
+            <span>PERTURBATION STABLE DECISION &bull; 4/4 VARIANTS REMAIN CONSISTENT UNDER AGGRESSIVE COMPRESSION</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 4: VIDEO FORENSICS & TEMPORAL FLICKER (38.0s - 50.0s) -->
+      <section id="act-4" class="scene">
+        <div class="scene-header">
+          <div class="scene-kicker">STAGE 04 // INTER-FRAME TEMPORAL KINEMATICS</div>
+          <h2 class="scene-title">OPTICAL FLOW RESIDUAL & FLICKER ANALYSIS</h2>
+        </div>
+        <div class="timeline-card" id="timeline-card">
+          <div class="timeline-meta">
+            <div class="timeline-title">TEMPORAL RESIDUAL WAVEFORM (120 FRAMES SCENE-CUT FILTERED)</div>
+            <div data-layout-ignore="true" style="font-family: var(--font-mono); font-size: 13px; color: var(--synthetic-red); font-weight: 700;">
+              3 ANOMALIES DETECTED &bull; THRESHOLD: &tau; > 0.65
+            </div>
+          </div>
+          <div class="waveform-container">
+            <svg class="waveform-svg" viewBox="0 0 1380 120" preserveAspectRatio="none">
+              <!-- Base Smooth Baseline -->
+              <path d="M 0 60 Q 150 58 300 62 T 600 59 T 900 61 T 1380 60" fill="none" stroke="#334155" stroke-width="2"/>
+              <!-- Anomaly Spikes Waveform -->
+              <path d="M 0 60 Q 120 60 220 58 L 240 18 L 260 75 L 280 60 Q 450 60 550 58 L 570 12 L 590 85 L 610 60 Q 800 60 920 58 L 940 22 L 960 70 L 980 60 L 1380 60" 
+                    fill="none" stroke="#DA1C46" stroke-width="3" stroke-linecap="round"/>
+              <!-- Shaded Danger Region -->
+              <polygon points="220,120 220,58 240,18 260,75 280,60 280,120" fill="rgba(218, 28, 70, 0.2)"/>
+              <polygon points="550,120 550,58 570,12 590,85 610,60 610,120" fill="rgba(218, 28, 70, 0.2)"/>
+              <polygon points="920,120 920,58 940,22 960,70 980,60 980,120" fill="rgba(218, 28, 70, 0.2)"/>
+            </svg>
+            <div class="timeline-scrubber" id="scrubber-bar"></div>
+          </div>
+        </div>
+
+        <div class="anomaly-deck">
+          <div class="anomaly-card" id="card-anomaly-1">
+            <span class="anomaly-badge" data-layout-ignore="true">FRAME #42 &bull; HIGH ANOMALY</span>
+            <div class="anomaly-card-title">Orbital Phase Flicker</div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Optical Flow &Delta;:</span><span class="val">0.892</span></div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Confidence:</span><span class="val">98.1%</span></div>
+          </div>
+          <div class="anomaly-card" id="card-anomaly-2">
+            <span class="anomaly-badge" data-layout-ignore="true">FRAME #78 &bull; CRITICAL ANOMALY</span>
+            <div class="anomaly-card-title">Temporal Face Warping</div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Optical Flow &Delta;:</span><span class="val">0.946</span></div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Confidence:</span><span class="val">99.4%</span></div>
+          </div>
+          <div class="anomaly-card" id="card-anomaly-3">
+            <span class="anomaly-badge" data-layout-ignore="true">FRAME #104 &bull; BOUNDARY DRIFT</span>
+            <div class="anomaly-card-title">Jawline Blend Artifact</div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Optical Flow &Delta;:</span><span class="val">0.875</span></div>
+            <div class="anomaly-stat" data-layout-ignore="true"><span>Confidence:</span><span class="val">97.8%</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACT 5: VERDICT & FORENSIC CERTIFICATE (50.0s - 60.0s) -->
+      <section id="act-5" class="scene">
+        <div class="scene-header">
+          <div class="scene-kicker">STAGE 05 // MULTI-MODAL SYNTHESIS & AUDIT</div>
+          <h2 class="scene-title">DEFINITIVE FORENSIC VERDICT</h2>
+        </div>
+        <div class="verdict-box" id="verdict-card" data-hold="true">
+          <div class="verdict-left">
+            <div class="verdict-tag">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span>CONFIRMED SYNTHETIC DEEPFAKE</span>
+            </div>
+            <div class="verdict-title">MANIPULATION DETECTED</div>
+            <div class="verdict-desc">
+              Multi-modal spectral & temporal artifacts confirm synthetic generative manipulation.
+            </div>
+            <div data-layout-ignore="true" style="font-family: var(--font-mono); font-size: 13px; color: var(--signal-blue); margin-top: 8px;">
+              SHA-256 AUDIT: 7a8f9c2d1e04b5687... &bull; FORENSIC CERTIFICATE GENERATED
+            </div>
+          </div>
+          <div class="verdict-score-block">
+            <div class="score-num" id="verdict-percent">98.4%</div>
+            <div class="score-lbl">DEEPFAKE PROBABILITY</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BRAND OUTRO & SETTLED HERO POSTER (56.0s - 60.0s) -->
+      <div class="brand-outro" id="outro-hero">
+        <div class="outro-shield">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z"/>
+          </svg>
+        </div>
+        <div class="outro-name">GUARD</div>
+        <div class="outro-tagline">Autonomous Video Deepfake Forensics & Representation Intelligence</div>
+        <div class="outro-cta-badge">
+          <span>INSPECT EVERY PIXEL &bull; EXPOSE EVERY FRAME</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- GSAP Master Animation Timeline -->
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Initial visibility states
+      gsap.set("#act-1", { opacity: 1, visibility: "visible" });
+      gsap.set(["#act-2", "#act-3", "#act-4", "#act-5", "#outro-hero"], { opacity: 0, visibility: "hidden" });
+
+      // ==========================================
+      // ACT 1: INGESTION & WORKSPACE (0.0s - 12.0s)
+      // ==========================================
+      tl.from("#act-1 .scene-header", { opacity: 0, y: -20, duration: 0.8, ease: "power3.out" }, 0.3);
+      tl.from("#sidebar-controls", { opacity: 0, x: -40, duration: 0.8, ease: "power4.out" }, 0.6);
+      tl.from("#act1-ingest-card", { opacity: 0, scale: 0.95, duration: 0.9, ease: "power4.out" }, 0.8);
+      
+      // Reticle scan using transform y
+      tl.fromTo("#reticle-scan", 
+        { y: -140 }, 
+        { y: 140, duration: 3.5, ease: "sine.inOut", yoyo: true, repeat: 2 }, 
+        1.2
+      );
+
+      // Landmark detections pop in
+      tl.from(".landmark-box", { opacity: 0, scale: 0.8, stagger: 0.3, duration: 0.6, ease: "back.out(1.5)" }, 2.0);
+
+      // Act 1 Out
+      tl.to("#act-1", { opacity: 0, scale: 0.96, duration: 0.6, ease: "power2.in" }, 11.2);
+      tl.set("#act-1", { visibility: "hidden" }, 12.0);
+
+      // ==========================================
+      // ACT 2: TRIPLE INSPECTION VIEW (12.0s - 26.0s)
+      // ==========================================
+      tl.set("#act-2", { visibility: "visible" }, 12.0);
+      tl.to("#act-2", { opacity: 1, duration: 0.5, ease: "power2.out" }, 12.1);
+
+      tl.from("#act-2 .scene-header", { opacity: 0, y: 20, duration: 0.6, ease: "power3.out" }, 12.2);
+      tl.from(".triple-card", { 
+        opacity: 0, 
+        y: 40, 
+        stagger: 0.25, 
+        duration: 0.7, 
+        ease: "power4.out" 
+      }, 12.5);
+
+      // Dynamic Heatmap & Fourier Pulse
+      tl.fromTo(".heat-contour", 
+        { scale: 0.75, opacity: 0.2 }, 
+        { scale: 1.15, opacity: 0.9, duration: 2.2, ease: "sine.inOut", yoyo: true, repeat: 4 }, 
+        13.5
+      );
+      tl.fromTo(".fft-energy-burst", 
+        { scale: 0.6, opacity: 0.3 }, 
+        { scale: 1.25, opacity: 1, duration: 2.0, ease: "power2.inOut", yoyo: true, repeat: 4 }, 
+        13.5
+      );
+
+      // 4 Metrics row pop
+      tl.from(".four-metrics-row .metric-tile", {
+        opacity: 0,
+        y: 20,
+        stagger: 0.15,
+        duration: 0.6,
+        ease: "back.out(1.4)"
+      }, 14.5);
+
+      // Act 2 Out
+      tl.to("#act-2", { opacity: 0, scale: 0.96, duration: 0.6, ease: "power2.in" }, 25.2);
+      tl.set("#act-2", { visibility: "hidden" }, 26.0);
+
+      // ==========================================
+      // ACT 3: PERTURBATION STABILITY (26.0s - 38.0s)
+      // ==========================================
+      tl.set("#act-3", { visibility: "visible" }, 26.0);
+      tl.to("#act-3", { opacity: 1, duration: 0.5, ease: "power2.out" }, 26.1);
+
+      tl.from("#act-3 .scene-header", { opacity: 0, y: 20, duration: 0.6, ease: "power3.out" }, 26.2);
+      tl.from("#stress-table-card", { opacity: 0, y: 35, duration: 0.8, ease: "power4.out" }, 26.5);
+      tl.from(".editorial-table tbody tr", { 
+        opacity: 0, 
+        x: -25, 
+        stagger: 0.3, 
+        duration: 0.5, 
+        ease: "power2.out" 
+      }, 27.2);
+      tl.from(".stability-banner", { opacity: 0, scale: 0.94, duration: 0.6, ease: "back.out(1.5)" }, 29.5);
+
+      // Act 3 Out
+      tl.to("#act-3", { opacity: 0, scale: 0.96, duration: 0.6, ease: "power2.in" }, 37.2);
+      tl.set("#act-3", { visibility: "hidden" }, 38.0);
+
+      // ==========================================
+      // ACT 4: TEMPORAL FLICKER & TIMELINE (38.0s - 50.0s)
+      // ==========================================
+      tl.set("#act-4", { visibility: "visible" }, 38.0);
+      tl.to("#act-4", { opacity: 1, duration: 0.5, ease: "power2.out" }, 38.1);
+
+      tl.from("#act-4 .scene-header", { opacity: 0, y: 20, duration: 0.6, ease: "power3.out" }, 38.2);
+      tl.from("#timeline-card", { opacity: 0, y: 35, duration: 0.7, ease: "power4.out" }, 38.5);
+
+      // Scrubber animation across timeline using transform x
+      tl.fromTo("#scrubber-bar", 
+        { x: 0 }, 
+        { x: 1340, duration: 9.5, ease: "linear" }, 
+        39.0
+      );
+
+      // Anomaly cards pop in sequence
+      tl.from("#card-anomaly-1", { opacity: 0, y: 30, duration: 0.6, ease: "back.out(1.7)" }, 41.2);
+      tl.from("#card-anomaly-2", { opacity: 0, y: 30, duration: 0.6, ease: "back.out(1.7)" }, 44.2);
+      tl.from("#card-anomaly-3", { opacity: 0, y: 30, duration: 0.6, ease: "back.out(1.7)" }, 47.2);
+
+      // Act 4 Out
+      tl.to("#act-4", { opacity: 0, scale: 0.96, duration: 0.6, ease: "power2.in" }, 49.2);
+      tl.set("#act-4", { visibility: "hidden" }, 50.0);
+
+      // ==========================================
+      // ACT 5: VERDICT (50.0s - 56.0s)
+      // ==========================================
+      tl.set("#act-5", { visibility: "visible" }, 50.0);
+      tl.to("#act-5", { opacity: 1, duration: 0.5, ease: "power2.out" }, 50.1);
+
+      tl.from("#act-5 .scene-header", { opacity: 0, y: 20, duration: 0.6, ease: "power3.out" }, 50.2);
+      tl.from("#verdict-card", { opacity: 0, scale: 0.88, duration: 0.8, ease: "back.out(1.4)" }, 50.5);
+      
+      // Score count-up punch
+      tl.from("#verdict-percent", { 
+        scale: 1.4, 
+        duration: 0.6, 
+        ease: "power4.out" 
+      }, 51.0);
+
+      // Fade out top nav cleanly before outro
+      tl.to("#main-nav", { opacity: 0, duration: 0.4, ease: "power2.in" }, 55.6);
+
+      // Act 5 Out
+      tl.to("#act-5", { opacity: 0, scale: 0.95, duration: 0.5, ease: "power2.in" }, 55.5);
+      tl.set("#act-5", { visibility: "hidden" }, 56.0);
+
+      // ==========================================
+      // OUTRO HERO BRANDING (56.0s - 60.0s)
+      // ==========================================
+      tl.set("#outro-hero", { visibility: "visible" }, 56.0);
+      tl.to("#outro-hero", { opacity: 1, duration: 0.5, ease: "power3.out" }, 56.1);
+
+      tl.from(".outro-shield", { scale: 0.4, opacity: 0, rotation: -15, duration: 0.7, ease: "back.out(1.8)" }, 56.3);
+      tl.from(".outro-name", { y: 30, opacity: 0, duration: 0.65, ease: "power3.out" }, 56.6);
+      tl.from(".outro-tagline", { y: 20, opacity: 0, duration: 0.65, ease: "power3.out" }, 56.9);
+      tl.from(".outro-cta-badge", { scale: 0.85, opacity: 0, duration: 0.55, ease: "power4.out" }, 57.3);
+
+      // Master assignment
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

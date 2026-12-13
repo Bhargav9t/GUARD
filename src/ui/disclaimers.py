@@ -15,21 +15,21 @@ def render_honest_disclaimers():
     with st.expander("Scientific Notice & Evidentiary Limitations", expanded=False):
         st.markdown(
             r"""
-            <div style="font-size: 0.88rem; color: #334e68; line-height: 1.65; padding: 4px 0; font-family: 'Plus Jakarta Sans', sans-serif;">
+            <div style="font-size: 0.88rem; color: #334e68; line-height: 1.65; padding: 4px 0; font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;">
                 <p style="margin-bottom: 12px;">
-                    <strong style="color: #0a2346; font-weight: 700; font-family: 'Copperplate Gothic', 'Cinzel', serif;">Uncalibrated Softmax Probabilities:</strong>
+                    <strong style="color: #0a2346; font-weight: 700;">Uncalibrated Softmax Probabilities:</strong>
                     The confidence figures reported by this prototype represent raw softmax output distributions ($p \in [0, 1]$). In deep neural architectures, softmax outputs are frequently overconfident under domain shift and do not correspond directly to empirical Bayes error rates or legal evidentiary thresholds.
                 </p>
                 <p style="margin-bottom: 12px;">
-                    <strong style="color: #0a2346; font-weight: 700; font-family: 'Copperplate Gothic', 'Cinzel', serif;">Perturbation Stability vs. Adversarial Robustness:</strong>
+                    <strong style="color: #0a2346; font-weight: 700;">Perturbation Stability vs. Adversarial Robustness:</strong>
                     The Degradation Stress Test evaluates heuristic resilience against common transmission transforms—specifically lossy JPEG recompression and downscale-upscale resampling. This should not be conflated with formal mathematical robustness against gradient-based adversarial perturbations (such as FGSM or PGD).
                 </p>
                 <p style="margin-bottom: 12px;">
-                    <strong style="color: #0a2346; font-weight: 700; font-family: 'Copperplate Gothic', 'Cinzel', serif;">Inference Architecture:</strong>
+                    <strong style="color: #0a2346; font-weight: 700;">Inference Architecture:</strong>
                     The active engine utilizes a multi-evidence consensus model combining vision transformer representations (<code>Organika/sdxl-detector</code> and <code>umm-maybe/AI-image-detector</code>) with high-frequency Fourier spectral physics and sensor noise analysis. A custom dual-stream architecture (Spatial EfficientNet + in-graph 2D FFT Frequency Residuals) is accessible via the <code>BaseDetector</code> adapter.
                 </p>
                 <p style="margin-bottom: 0;">
-                    <strong style="color: #0a2346; font-weight: 700; font-family: 'Copperplate Gothic', 'Cinzel', serif;">Verification Policy:</strong>
+                    <strong style="color: #0a2346; font-weight: 700;">Verification Policy:</strong>
                     All metrics displayed across this interface are computed dynamically on your uploaded inputs. No synthetic or unverified benchmark figures are claimed.
                 </p>
             </div>
@@ -43,12 +43,13 @@ def render_engine_badge(model_name: str, device: str, dtype: str):
     is_hf = "sdxl" in model_name.lower() or "umm-maybe" in model_name.lower()
     engine_type_text = "Baseline Transformer" if is_hf else "Multi-Evidence Consensus"
     tag_style = "amber" if is_hf else "authentic"
+    glyph = "◆" if is_hf else "●"
 
     st.markdown(
         f"""
         <div class="meta-ribbon">
             <div class="meta-ribbon-item">
-                <span class="editorial-tag {tag_style}">{engine_type_text}</span>
+                <span class="editorial-tag {tag_style}"><span style="font-size: 0.65rem;">{glyph}</span> {engine_type_text}</span>
             </div>
             <div class="meta-ribbon-item">
                 <span class="meta-ribbon-label">Model:</span>

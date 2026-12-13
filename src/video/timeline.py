@@ -33,8 +33,8 @@ def create_plotly_video_timeline(analysis: VideoAnalysisResult, threshold: float
         shared_xaxes=True,
         vertical_spacing=0.14,
         subplot_titles=(
-            "FRAME-BY-FRAME AI CONFIDENCE & ANOMALY DETECTION",
-            "TEMPORAL FLICKER INDEX (|Δ CONFIDENCE| + LAPLACIAN DISCONTINUITY)"
+            "Frame-by-Frame AI Confidence & Anomaly Detection",
+            "Temporal Flicker Index (|Δ Confidence| + Laplacian Discontinuity)"
         ),
         row_heights=[0.60, 0.40],
     )
@@ -66,7 +66,7 @@ def create_plotly_video_timeline(analysis: VideoAnalysisResult, threshold: float
         line_color="#00539b",
         annotation_text=f"Threshold ({threshold*100:.0f}%)",
         annotation_position="bottom right",
-        annotation_font=dict(color="#00539b", family="Copperplate Gothic, Cinzel, serif", size=11),
+        annotation_font=dict(color="#00539b", family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif", size=11),
         row=1,
         col=1,
     )
@@ -101,12 +101,12 @@ def create_plotly_video_timeline(analysis: VideoAnalysisResult, threshold: float
             col=1,
         )
 
-    # Signal Blue & Porcelain layout styling
+    # Signal Blue & Porcelain layout styling with Apple HIG typography
     fig.update_layout(
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#f8fafc",
-        font=dict(family="Copperplate Gothic, Cinzel, serif", color="#0a2346"),
+        font=dict(family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif", color="#0a2346"),
         height=500,
         margin=dict(l=48, r=32, t=50, b=36),
         legend=dict(
@@ -115,7 +115,7 @@ def create_plotly_video_timeline(analysis: VideoAnalysisResult, threshold: float
             y=1.03,
             xanchor="right",
             x=1,
-            font=dict(family="Copperplate Gothic, Cinzel, serif", size=11),
+            font=dict(family="-apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif", size=11),
         ),
         hovermode="x unified",
     )

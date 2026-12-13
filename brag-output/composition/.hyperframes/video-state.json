@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "historyId": "78f01d81-e297-4104-b355-e4ef28edf6a9",
+  "currentRevision": "847ecc27-9ca4-42b2-928a-2ab4910bd23b",
+  "pendingChanges": false,
+  "files": {
+    "assets/sfx/bong.ogg": {
+      "hash": "d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\d2\\d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710"
+    },
+    "assets/sfx/click.ogg": {
+      "hash": "59175ac17cd49a68dd736285738441287636112a84a6f7ce0d89921bda5a5360",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\59\\59175ac17cd49a68dd736285738441287636112a84a6f7ce0d89921bda5a5360"
+    },
+    "assets/sfx/glitch.ogg": {
+      "hash": "1da06a2e63ce131f5e0316ca27c75fc0d672db7a8f9b986c70693f2bd992eabc",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\1d\\1da06a2e63ce131f5e0316ca27c75fc0d672db7a8f9b986c70693f2bd992eabc"
+    },
+    "assets/sfx/select.ogg": {
+      "hash": "f703b6b1c62dae1c246a46d5c2442802588f68be2df4d17e0d65cf7e0dbfc826",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\f7\\f703b6b1c62dae1c246a46d5c2442802588f68be2df4d17e0d65cf7e0dbfc826"
+    },
+    "assets/sfx/switch.ogg": {
+      "hash": "75d87dc60b7d29df838530af8c9e28205102234e07b5f1e849aa3d95c3922bd0",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\75\\75d87dc60b7d29df838530af8c9e28205102234e07b5f1e849aa3d95c3922bd0"
+    },
+    "hyperframes.json": {
+      "hash": "53dbce1e19aa713cbb12ee0bc4d206143b45ab15e6ffbfcaa8f69572d4d24d50",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\53\\53dbce1e19aa713cbb12ee0bc4d206143b45ab15e6ffbfcaa8f69572d4d24d50"
+    },
+    "index.html": {
+      "hash": "13eaa2862e20491255ee34da4855d745b8f28c49232a90facbe7a4b59bda36e1",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\13\\13eaa2862e20491255ee34da4855d745b8f28c49232a90facbe7a4b59bda36e1"
+    },
+    "package.json": {
+      "hash": "a0429c4a016de1404946e97ca48cd2cc44315c92fb8240faee958e34ac7e013e",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\a0\\a0429c4a016de1404946e97ca48cd2cc44315c92fb8240faee958e34ac7e013e"
+    },
+    "assets/music/track.mp3": {
+      "hash": "5888d4bd2ba0119b87a94e502ae2cc401c08192945cc5e5c2f8e8a33aa47a0a1",
+      "content": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\58\\5888d4bd2ba0119b87a94e502ae2cc401c08192945cc5e5c2f8e8a33aa47a0a1"
+    }
+  },
+  "revisions": {
+    "7089b639-fc01-4985-9c6f-a4107792a63f": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796028700825,
+      "endedAt": 1796028700827,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\eb\\eb50fcfe7cef85c1dd531f59c4e0c67e11167b98614f383f5ac0a74c4bce2a45",
+          "after": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\fa\\faea789043cfd7f184e8e770825f49c6bf751d6c41366f2282c1d9e50b96b74d"
+        }
+      }
+    },
+    "4334c6b4-1e24-4dd1-92df-d075ef222609": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796028833398,
+      "endedAt": 1796028833400,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\fa\\faea789043cfd7f184e8e770825f49c6bf751d6c41366f2282c1d9e50b96b74d",
+          "after": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\41\\41a74ef7323238c54e6e8e5bcec1f595f19c41b133a5c8dfed8d21b5d8a5ef76"
+        }
+      }
+    },
+    "367bfd37-f80d-4bbd-a339-b3280ad39983": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796029398545,
+      "endedAt": 1796029398547,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\41\\41a74ef7323238c54e6e8e5bcec1f595f19c41b133a5c8dfed8d21b5d8a5ef76",
+          "after": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\07\\07eae46090194e6e4ce8a8181bf922236bf8e35d211bfc7562c925a3dfa71acd"
+        }
+      }
+    },
+    "847ecc27-9ca4-42b2-928a-2ab4910bd23b": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796029436077,
+      "endedAt": 1796029436078,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\07\\07eae46090194e6e4ce8a8181bf922236bf8e35d211bfc7562c925a3dfa71acd",
+          "after": "C:\\Users\\Bhargav\\.cache\\hyperframes\\history\\78f01d81-e297-4104-b355-e4ef28edf6a9\\blobs\\13\\13eaa2862e20491255ee34da4855d745b8f28c49232a90facbe7a4b59bda36e1"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": {
+      "revision": null,
+      "id": "555297cd-7e47-432e-a74a-44f251b82012"
+    },
+    "revisions": {
+      "7089b639-fc01-4985-9c6f-a4107792a63f": [
+        {
+          "id": "4df90c99-7ff3-4ffb-9012-3c100525f39b",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1796028708532,
+          "contentHash": "bee427387d04f63d0beeb8dc8dbb8e47216e21e574c3a95651fec13447e8f1cd",
+          "revision": "7089b639-fc01-4985-9c6f-a4107792a63f",
+          "inputFingerprint": "46806480c2e2cba937142ad841d68bb65de3dda670aa9fad6f96c5805a8ede18",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "03840266-30e5-4c49-882a-8720bca10cb1"
+        }
+      ],
+      "367bfd37-f80d-4bbd-a339-b3280ad39983": [
+        {
+          "id": "25a1ea1f-cc0a-41a6-b282-d59c326703f8",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1796029415454,
+          "contentHash": "433a81d22ba3a678fdd0eb5b5b27fedbf1bcd1d2e70b76024a31baa961358c24",
+          "revision": "367bfd37-f80d-4bbd-a339-b3280ad39983",
+          "inputFingerprint": "05bfa4ef6dfc83381bcce211c2bfae2778f3e2d9146569e46f06292899cd21b5",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "8feb3cca-8ab4-45fa-9802-665012a49566"
+        }
+      ]
+    },
+    "unversioned": [
+      {
+        "id": "555297cd-7e47-432e-a74a-44f251b82012",
+        "scope": "project",
+        "report": "C:\\Users\\Bhargav\\Documents\\projects\\GUARD-PBL\\brag-output\\composition\\.hyperframes\\artifacts\\checks\\555297cd-7e47-432e-a74a-44f251b82012.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": true,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1796028608834,
+        "contentHash": "424691ca5ecc605b021c1598c641ecb8d1f7821ebce1d009600f15708d3e6f11",
+        "revision": null,
+        "inputFingerprint": "eee6fe60d6091abdef7568e1f06fe1ea761b39898ac13d1e75bbb83b35f221b9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "8feb3cca-8ab4-45fa-9802-665012a49566",
+      "completedAt": 1796029518679,
+      "output": "C:\\Users\\Bhargav\\Documents\\projects\\GUARD-PBL\\brag-output\\brag.mp4",
+      "status": "completed",
+      "revision": "847ecc27-9ca4-42b2-928a-2ab4910bd23b"
+    },
+    "retainedRevisions": [
+      "847ecc27-9ca4-42b2-928a-2ab4910bd23b",
+      "4334c6b4-1e24-4dd1-92df-d075ef222609"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

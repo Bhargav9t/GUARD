@@ -1,0 +1,1 @@
+Generative deepfakes might fool the human eye, but they cannot withstand multi-modal forensic inspection. Watch GUARD in action — exposing synthetic video manipulations in real time through 2D Fourier spectral physics, spatial Grad-CAM attention, in-memory perturbation stress testing, and optical-flow temporal flicker analysis. Open source at github.com/Bhargav9t/GUARD.

@@ -1,0 +1,150 @@
+{
+  "run_id": "step0-freeze",
+  "git_tag": "step0-freeze",
+  "description": "Baseline repository freeze prior to experimental runs (GUARD dual-stream + hybrid consensus + Apple HIG frontend)",
+  "guard_config": {
+    "paths": {
+      "root_dir": ".",
+      "data_dir": "data",
+      "checkpoints_dir": "checkpoints",
+      "logs_dir": "logs",
+      "outputs_dir": "outputs"
+    },
+    "face_alignment": {
+      "enable_face_crop": true,
+      "detector_backend": "retinaface",
+      "confidence_threshold": 0.9,
+      "crop_margin": 0.25,
+      "target_face_size": [
+        380,
+        380
+      ]
+    },
+    "spatial": {
+      "backbone_name": "efficientnet_b4",
+      "pretrained": true,
+      "image_size": [
+        380,
+        380
+      ],
+      "mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "std": [
+        0.229,
+        0.224,
+        0.225
+      ],
+      "feature_dim": 1792,
+      "dropout_rate": 0.3
+    },
+    "frequency": {
+      "input_size": [
+        380,
+        380
+      ],
+      "channel_mode": "rgb",
+      "in_channels": 3,
+      "feature_dim": 512,
+      "conv_channels": [
+        32,
+        64,
+        128,
+        256
+      ],
+      "eps": 1e-08
+    },
+    "fusion": {
+      "fusion_type": "gated",
+      "hidden_dim": 1024,
+      "num_heads": 4,
+      "dropout_rate": 0.3
+    },
+    "head": {
+      "num_classes": 1,
+      "labels": [
+        "Real",
+        "AI-Generated / Manipulated"
+      ],
+      "decision_threshold": 0.5
+    },
+    "augmentation": {
+      "jpeg_compression_prob": 0.5,
+      "jpeg_quality_range": [
+        30,
+        95
+      ],
+      "blur_prob": 0.3,
+      "blur_limit": [
+        3,
+        7
+      ],
+      "noise_prob": 0.3,
+      "noise_var_limit": [
+        10.0,
+        50.0
+      ],
+      "downscale_prob": 0.3,
+      "downscale_scale_range": [
+        0.5,
+        0.95
+      ],
+      "horizontal_flip_prob": 0.5,
+      "random_rotate_prob": 0.3,
+      "rotate_limit": 15
+    },
+    "training": {
+      "seed": 42,
+      "batch_size": 16,
+      "num_workers": 4,
+      "epochs": 50,
+      "learning_rate": 0.0001,
+      "weight_decay": 0.0001,
+      "scheduler_type": "cosine",
+      "min_lr": 1e-06,
+      "warmup_epochs": 3,
+      "max_grad_norm": 1.0,
+      "mixed_precision": true,
+      "save_frequency": 5
+    },
+    "evaluation": {
+      "benchmarks": [
+        "FaceForensics++",
+        "Celeb-DF-v2",
+        "DFDC",
+        "DiffusionForensics"
+      ],
+      "jpeg_sweep_qualities": [
+        90,
+        70,
+        50,
+        30
+      ],
+      "blur_sweep_sigmas": [
+        0.5,
+        1.0,
+        1.5,
+        2.0
+      ]
+    },
+    "ui": {
+      "host": "127.0.0.1",
+      "port": 8501,
+      "app_title": "GUARD // AI-Generated & Real Image Detector",
+      "max_upload_size_mb": 25
+    }
+  },
+  "default_detector_engine": "GUARD Multi-Evidence Hybrid (Swin + SDXL + Midjourney + Physics) [RECOMMENDED]",
+  "local_checkpoints_sha256": {
+    "guard_best.pth": {
+      "size_bytes": 122105789,
+      "sha256": "9579efa472ca25d567e55d01d557904cac1e0806245f0e0c4459b4a905d2a5e7"
+    },
+    "guard_model.pth": {
+      "size_bytes": 122106607,
+      "sha256": "9f32a222871cba7c3fb7afa28cd382b9a22fd9183df8d7edf17e9840c42ba667"
+    }
+  }
+}

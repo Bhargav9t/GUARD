@@ -1,0 +1,1 @@
+Generative AI deepfakes might fool the human eye, but they cannot hide in the frequency or temporal domains. We built GUARD — an open-source forensic intelligence engine that exposes synthetic video manipulations via multi-spectral 2D FFT decay, spatial Grad-CAM saliency, and optical-flow flicker analysis. Inspect every pixel and frame at github.com/Bhargav9t/GUARD.

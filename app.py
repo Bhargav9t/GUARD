@@ -214,7 +214,7 @@ def main():
             )
 
         with col_preset:
-            st.markdown("<div style='font-size: 0.82rem; font-weight: 500; color: #a1a1aa; margin-bottom: 6px;'>Benchmark Reference Samples</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size: 0.82rem; font-weight: 600; color: #486581; margin-bottom: 6px;'>Benchmark Reference Samples</div>", unsafe_allow_html=True)
             preset_options = [
                 "Select a sample...",
                 "Celeb-DF (Real Camera Photo)",
@@ -292,7 +292,7 @@ def main():
             card_class = "verdict-card-synthetic" if verdict_is_ai else "verdict-card-authentic"
             tag_class = "synthetic" if verdict_is_ai else "authentic"
             dot_class = "rose" if verdict_is_ai else "green"
-            status_color = "#e11d48" if verdict_is_ai else "#16a34a"
+            status_color = "#da1c46" if verdict_is_ai else "#047857"
             verdict_title = "Synthetic Artifacts Detected" if verdict_is_ai else "Authentic Media Confirmed"
             tag_label = "Synthetic Classification" if verdict_is_ai else "Authentic Classification"
             confidence_val = max(det_res.ai_probability, 1.0 - det_res.ai_probability)
@@ -307,7 +307,7 @@ def main():
                             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
                                 <span class="status-dot {dot_class}"></span>
                                 <span class="editorial-tag {tag_class}">{tag_label}</span>
-                                <span style="font-size: 0.74rem; color: #627d98; font-family: 'Copperplate Gothic', 'Cinzel', serif;">Domain: {domain_desc}</span>
+                                <span style="font-size: 0.74rem; color: #486581; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif;">Domain: {domain_desc}</span>
                             </div>
                             <h2 class="verdict-heading" style="color: {status_color};">{verdict_title}</h2>
                             <div style="font-size: 0.88rem; color: #334e68; line-height: 1.5; margin-top: 6px;">
@@ -317,7 +317,7 @@ def main():
                         <div style="text-align: right; min-width: 180px;">
                             <div style="font-size: 0.72rem; font-weight: 700; color: #00539b; letter-spacing: 0.06em; text-transform: uppercase; font-family: 'Copperplate Gothic', 'Cinzel', serif;">AI Probability Estimate</div>
                             <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 2.6rem; font-weight: 700; color: #0a2346; line-height: 1.1; margin: 4px 0;">{det_res.ai_probability * 100:.1f}%</div>
-                            <div style="font-size: 0.78rem; color: #627d98;">
+                            <div style="font-size: 0.78rem; color: #486581;">
                                 Confidence: <span style="color: #00539b; font-weight: 600;">{confidence_val * 100:.1f}%</span> – Latency: <span style="color: #00539b; font-weight: 600;">{det_res.inference_time_ms:.1f}ms</span>
                             </div>
                         </div>
@@ -406,12 +406,12 @@ def main():
             col_orig, col_cam, col_fft = st.columns(3)
 
             with col_orig:
-                st.markdown("<div style='font-size: 0.84rem; font-weight: 600; color: #f4f4f6; margin-bottom: 6px;'>Original Image Input</div>", unsafe_allow_html=True)
+                st.markdown("<div style='font-size: 0.84rem; font-weight: 600; color: #0a2346; margin-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, \"Plus Jakarta Sans\", sans-serif;'>Original Image Input</div>", unsafe_allow_html=True)
                 st.image(active_image_rgb, use_container_width=True)
                 st.caption(f"Dimensions: {active_image_rgb.shape[1]} × {active_image_rgb.shape[0]} px – RGB")
 
             with col_cam:
-                st.markdown("<div style='font-size: 0.84rem; font-weight: 600; color: #f4f4f6; margin-bottom: 6px;'>Spatial Evidence Map</div>", unsafe_allow_html=True)
+                st.markdown("<div style='font-size: 0.84rem; font-weight: 600; color: #0a2346; margin-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, \"Plus Jakarta Sans\", sans-serif;'>Spatial Evidence Map</div>", unsafe_allow_html=True)
                 st.image(hm_overlay, use_container_width=True)
                 if verdict_is_ai:
                     st.markdown(
@@ -433,7 +433,7 @@ def main():
                     )
 
             with col_fft:
-                st.markdown("<div style='font-size: 0.84rem; font-weight: 700; color: #0a2346; margin-bottom: 6px; font-family: \"Copperplate Gothic\", \"Cinzel\", serif;'>2D Fourier Magnitude Spectrum</div>", unsafe_allow_html=True)
+                st.markdown("<div style='font-size: 0.84rem; font-weight: 600; color: #0a2346; margin-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, \"Plus Jakarta Sans\", sans-serif;'>2D Fourier Magnitude Spectrum</div>", unsafe_allow_html=True)
                 st.image(fft_display, use_container_width=True)
                 st.caption("Log-magnitude Fourier representation: natural photos exhibit isotropic radial decay; generative models exhibit high-frequency flattening or periodic grid artifacts.")
 
@@ -467,7 +467,7 @@ def main():
             tbody_html = "".join([
                 f"<tr>"
                 f"<td style='font-weight: 600; color: #0a2346;'>{r['Perturbation Variant']}</td>"
-                f"<td style='color: #627d98; font-family: \"JetBrains Mono\", monospace; font-size: 0.76rem;'>{r['Parameters']}</td>"
+                f"<td style='color: #486581; font-family: \"JetBrains Mono\", monospace; font-size: 0.76rem;'>{r['Parameters']}</td>"
                 f"<td><code>{r['Predicted Label']}</code></td>"
                 f"<td style='font-weight: 700; color: #0a2346; font-family: \"JetBrains Mono\", monospace;'>{r['AI Likelihood']}</td>"
                 f"<td style='color: #00539b; font-family: \"JetBrains Mono\", monospace; font-weight: 700;'>{r['Delta']}</td>"
@@ -510,7 +510,7 @@ def main():
                             Verdict maintained consistency across <strong>{stress_summary.matching_perturbations}/{stress_summary.total_perturbations}</strong> degraded variants ({stress_summary.stability_score_pct:.0f}% Stability).
                         </div>
                     </div>
-                    <div style="font-size: 0.78rem; color: #627d98; max-width: 380px; text-align: right;">
+                    <div style="font-size: 0.78rem; color: #486581; max-width: 380px; text-align: right;">
                         Measures empirical stability under transmission recompression, not adversarial robustness.
                     </div>
                 </div>
@@ -528,7 +528,7 @@ def main():
         st.markdown("### Video Deepfake & Temporal Continuity Analysis")
         st.markdown(
             """
-            <div style="font-size: 0.90rem; color: #a1a1aa; margin-bottom: 18px; max-width: 68ch; text-wrap: pretty;">
+            <div style="font-size: 0.90rem; color: #334e68; margin-bottom: 18px; max-width: 68ch; text-wrap: pretty;">
                 Extract frames at 1–2 FPS, evaluate frame-by-frame synthetic artifact likelihoods, and quantify temporal continuity (first-order confidence variance and Laplacian texture stability) to detect deepfake manipulations.
             </div>
             """,
@@ -556,7 +556,7 @@ def main():
                     help="Supports YouTube Videos, YouTube Shorts, Instagram Reels, and TikTok clips under 90s.",
                 )
                 st.markdown(
-                    "<div style='font-size: 0.76rem; color: #627d98; margin-top: -10px; margin-bottom: 10px;'>"
+                    "<div style='font-size: 0.76rem; color: #486581; margin-top: -10px; margin-bottom: 10px;'>"
                     "Supports public YouTube Shorts, YouTube videos, Instagram Reels, and TikTok clips (&le;90s). "
                     "If Meta login gates an Instagram Reel, drop the file into <em>Local Video File Upload</em>."
                     "</div>",
@@ -626,8 +626,8 @@ def main():
             if is_stream:
                 st.markdown(
                     """
-                    <div style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; padding: 12px 18px; margin: 14px 0; font-size: 0.85rem; color: #fbbf24;">
-                        <span class="status-dot amber"></span><strong>Social Media Stream Detected:</strong> Platform re-compression (H.264/VP9 at reduced bitrates) attenuates high-frequency pixel artifacts. The detection pipeline automatically places higher weighting on the <strong>Scene-Cut Aware Temporal Continuity</strong> signal.
+                    <div style="background: #FEF3C7; border: 1px solid rgba(180, 83, 9, 0.35); border-radius: 8px; padding: 12px 18px; margin: 14px 0; font-size: 0.85rem; color: #92400e;">
+                        <span class="status-dot amber"></span><strong style="color: #78350f;">Social Media Stream Detected:</strong> Platform re-compression (H.264/VP9 at reduced bitrates) attenuates high-frequency pixel artifacts. The detection pipeline automatically places higher weighting on the <strong>Scene-Cut Aware Temporal Continuity</strong> signal.
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -685,7 +685,7 @@ def main():
             card_class = "verdict-card-synthetic" if v_is_ai else "verdict-card-authentic"
             tag_class = "synthetic" if v_is_ai else "authentic"
             dot_class = "rose" if v_is_ai else "green"
-            status_color = "#f43f5e" if v_is_ai else "#10b981"
+            status_color = "#da1c46" if v_is_ai else "#047857"
             v_title = "Synthetic Video Artifacts Detected" if v_is_ai else "Authentic Video Stream Confirmed"
 
             st.markdown(
@@ -699,36 +699,36 @@ def main():
                                 {f'<span class="editorial-tag neutral">Facial Audit ({faces_audited} Frames)</span>' if faces_audited > 0 else '<span class="editorial-tag neutral">Scene Audit</span>'}
                             </div>
                             <h2 class="verdict-heading" style="color: {status_color};">{v_title}</h2>
-                            <div style="font-size: 0.85rem; color: #a1a1aa; line-height: 1.5;">
-                                Source: <strong style="color: #f4f4f6;">{res.video_filename}</strong> ({res.duration_sec:.1f}s at {res.sampling_fps} FPS, {res.total_frames_analyzed} frames) – Latency: {res.processing_time_sec:.2f}s – Threshold: <code>{threshold:.2f}</code>
+                            <div style="font-size: 0.85rem; color: #334e68; line-height: 1.5;">
+                                Source: <strong style="color: #0a2346;">{res.video_filename}</strong> ({res.duration_sec:.1f}s at {res.sampling_fps} FPS, {res.total_frames_analyzed} frames) – Latency: {res.processing_time_sec:.2f}s – Threshold: <code>{threshold:.2f}</code>
                             </div>
-                            {f'<div style="font-size: 0.78rem; color: #71717a; margin-top: 8px;">{res.scene_cuts_detected} editing jump cuts isolated via histogram correlation and excluded from flicker computation.</div>' if res.scene_cuts_detected > 0 else ''}
+                            {f'<div style="font-size: 0.78rem; color: #486581; margin-top: 8px;">{res.scene_cuts_detected} editing jump cuts isolated via histogram correlation and excluded from flicker computation.</div>' if res.scene_cuts_detected > 0 else ''}
                         </div>
                         <div style="display: flex; gap: 24px; text-align: right; flex-wrap: wrap;">
                             <div>
-                                <div style="font-size: 0.69rem; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Top-K Anomaly</div>
-                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 600; color: {'#f43f5e' if top_k_score >= threshold else '#10b981'};">{top_k_score * 100:.1f}%</div>
-                                <div style="font-size: 0.70rem; color: #71717a;">Top 20% Peak Frames</div>
+                                <div style="font-size: 0.69rem; font-weight: 600; color: #486581; text-transform: uppercase; letter-spacing: 0.05em;">Top-K Anomaly</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; color: {'#da1c46' if top_k_score >= threshold else '#047857'};">{top_k_score * 100:.1f}%</div>
+                                <div style="font-size: 0.70rem; color: #486581;">Top 20% Peak Frames</div>
                             </div>
                             <div>
-                                <div style="font-size: 0.69rem; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Mean Likelihood</div>
-                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 600; color: #f4f4f6;">{res.mean_ai_probability * 100:.1f}%</div>
-                                <div style="font-size: 0.70rem; color: #71717a;">Overall Average</div>
+                                <div style="font-size: 0.69rem; font-weight: 600; color: #486581; text-transform: uppercase; letter-spacing: 0.05em;">Mean Likelihood</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; color: #0a2346;">{res.mean_ai_probability * 100:.1f}%</div>
+                                <div style="font-size: 0.70rem; color: #486581;">Overall Average</div>
                             </div>
                             <div>
-                                <div style="font-size: 0.69rem; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Flagged Frames</div>
-                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 600; color: {'#f43f5e' if res.ai_frame_percentage > 25 else '#10b981'};">{res.ai_frame_percentage:.1f}%</div>
-                                <div style="font-size: 0.70rem; color: #71717a;">Above Threshold</div>
+                                <div style="font-size: 0.69rem; font-weight: 600; color: #486581; text-transform: uppercase; letter-spacing: 0.05em;">Flagged Frames</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; color: {'#da1c46' if res.ai_frame_percentage > 25 else '#047857'};">{res.ai_frame_percentage:.1f}%</div>
+                                <div style="font-size: 0.70rem; color: #486581;">Above Threshold</div>
                             </div>
                             <div>
-                                <div style="font-size: 0.69rem; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Peak Flicker</div>
-                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 600; color: {'#f43f5e' if res.peak_flicker_score > 0.25 else '#38bdf8'};">{res.peak_flicker_score:.3f}</div>
-                                <div style="font-size: 0.70rem; color: #71717a;">Continuity Index</div>
+                                <div style="font-size: 0.69rem; font-weight: 600; color: #486581; text-transform: uppercase; letter-spacing: 0.05em;">Peak Flicker</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; color: {'#da1c46' if res.peak_flicker_score > 0.25 else '#00539b'};">{res.peak_flicker_score:.3f}</div>
+                                <div style="font-size: 0.70rem; color: #486581;">Continuity Index</div>
                             </div>
                             <div>
-                                <div style="font-size: 0.69rem; font-weight: 500; color: #71717a; text-transform: uppercase; letter-spacing: 0.05em;">Scene Cuts</div>
-                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 600; color: #a1a1aa;">{res.scene_cuts_detected}</div>
-                                <div style="font-size: 0.70rem; color: #71717a;">Transitions Isolated</div>
+                                <div style="font-size: 0.69rem; font-weight: 600; color: #486581; text-transform: uppercase; letter-spacing: 0.05em;">Scene Cuts</div>
+                                <div style="font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; color: #0a2346;">{res.scene_cuts_detected}</div>
+                                <div style="font-size: 0.70rem; color: #486581;">Transitions Isolated</div>
                             </div>
                         </div>
                     </div>
@@ -755,7 +755,7 @@ def main():
             top_cols = st.columns(3)
             for idx, top_frame in enumerate(res.top_flagged_frames):
                 with top_cols[idx]:
-                    st.markdown(f"<div style='font-size: 0.80rem; font-weight: 600; color: #f4f4f6; margin-bottom: 6px;'>Flagged Frame {idx + 1} (T = {top_frame.timestamp_sec:.2f}s)</div>", unsafe_allow_html=True)
+                    st.markdown(f"<div style='font-size: 0.80rem; font-weight: 600; color: #0a2346; margin-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, \"Plus Jakarta Sans\", sans-serif;'>Flagged Frame {idx + 1} (T = {top_frame.timestamp_sec:.2f}s)</div>", unsafe_allow_html=True)
                     if top_frame.heatmap_overlay_rgb is not None:
                         st.image(top_frame.heatmap_overlay_rgb, use_container_width=True)
                     else:
@@ -763,18 +763,18 @@ def main():
 
                     st.markdown(
                         f"""
-                        <div style="background: #13151a; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px; padding: 12px 14px; margin-top: 8px; font-size: 0.78rem; color: #a1a1aa;">
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-                                <span>AI Probability:</span>
-                                <strong style="font-family: 'JetBrains Mono', monospace; color: {'#f43f5e' if top_frame.ai_probability > 0.5 else '#10b981'};">{top_frame.ai_probability * 100:.1f}%</strong>
+                        <div style="background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; padding: 12px 14px; margin-top: 8px; font-size: 0.78rem; color: #486581; box-shadow: 0 1px 3px rgba(10, 35, 70, 0.04);">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                                <span style="color: #486581; font-weight: 500;">AI Probability:</span>
+                                <strong style="font-family: 'JetBrains Mono', monospace; color: {'#da1c46' if top_frame.ai_probability > 0.5 else '#047857'};">{top_frame.ai_probability * 100:.1f}%</strong>
                             </div>
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 3px;">
-                                <span>Flicker Metric:</span>
-                                <strong style="font-family: 'JetBrains Mono', monospace; color: #38bdf8;">{top_frame.temporal_flicker_score:.3f}</strong>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                                <span style="color: #486581; font-weight: 500;">Flicker Metric:</span>
+                                <strong style="font-family: 'JetBrains Mono', monospace; color: #00539b;">{top_frame.temporal_flicker_score:.3f}</strong>
                             </div>
                             <div style="display: flex; justify-content: space-between;">
-                                <span>Laplacian Variance:</span>
-                                <strong style="font-family: 'JetBrains Mono', monospace; color: #e4e4e7;">{top_frame.laplacian_variance:.1f}</strong>
+                                <span style="color: #486581; font-weight: 500;">Laplacian Variance:</span>
+                                <strong style="font-family: 'JetBrains Mono', monospace; color: #0a2346;">{top_frame.laplacian_variance:.1f}</strong>
                             </div>
                         </div>
                         """,
