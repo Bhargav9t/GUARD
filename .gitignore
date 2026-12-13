@@ -14,6 +14,8 @@ checkpoints/*.pth
 data/train/
 data/processed/
 data/raw/
+data/external/
+data/quarantine/
 
 # Virtual Environments
 .venv/

@@ -32,6 +32,7 @@ class GUARDDataset(Dataset):
         enable_face_align: bool = True,
         target_size: Tuple[int, int] = (380, 380),
         seed: Optional[int] = None,
+        augmentation_config: Optional[Any] = None,
     ):
         """
         Parameters:
@@ -43,6 +44,7 @@ class GUARDDataset(Dataset):
             enable_face_align (bool): Whether to pass inputs through FaceAligner.
             target_size (Tuple[int, int]): Dimensions (H, W) for network input.
             seed (Optional[int]): Optional RNG seed passed to the augmentation pipeline.
+            augmentation_config (Optional[Any]): Optional custom augmentation config object.
         """
         super().__init__()
         self.mode = mode.lower()
@@ -67,6 +69,7 @@ class GUARDDataset(Dataset):
         # 3. Instantiate Augmentation Pipeline
         self.augmentation = AugmentationPipeline(
             mode=self.mode,
+            config=augmentation_config,
             target_size=self.target_size,
             seed=self.seed,
         )
@@ -90,20 +93,27 @@ class GUARDDataset(Dataset):
         valid_extensions = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
         samples = []
 
-        real_dir = data_dir / "real"
-        fake_dir = data_dir / "fake"
+        def _scan_label_dir(root_dir: Path, label: int) -> None:
+            if not root_dir.is_dir():
+                return
+            discovered: List[str] = []
+            stack: List[str] = [str(root_dir)]
+            while stack:
+                current = stack.pop()
+                with os.scandir(current) as entries:
+                    for entry in entries:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            _, ext = os.path.splitext(entry.name)
+                            if ext.lower() in valid_extensions:
+                                discovered.append(entry.path)
+            discovered.sort()
+            for p_str in discovered:
+                samples.append((p_str, label))
 
-        # Discover authentic images (Label 0)
-        if real_dir.is_dir():
-            for p in real_dir.rglob("*"):
-                if p.suffix.lower() in valid_extensions:
-                    samples.append((str(p), 0))
-
-        # Discover manipulated / AI-generated images (Label 1)
-        if fake_dir.is_dir():
-            for p in fake_dir.rglob("*"):
-                if p.suffix.lower() in valid_extensions:
-                    samples.append((str(p), 1))
+        _scan_label_dir(data_dir / "real", 0)
+        _scan_label_dir(data_dir / "fake", 1)
 
         return samples
 

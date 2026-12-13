@@ -11,6 +11,12 @@ from src.data.augmentations import (
     AugmentationPipeline,
 )
 from src.data.dataset import GUARDDataset, create_dataloader
+from src.data.contamination import (
+    DEFAULT_TRAIN_DIRS,
+    assert_no_contamination,
+    collect_train_hashes,
+    sha256_file,
+)
 from src.data.split import (
     SampleRecord,
     SplitReport,
@@ -31,6 +37,10 @@ __all__ = [
     "AugmentationPipeline",
     "GUARDDataset",
     "create_dataloader",
+    "DEFAULT_TRAIN_DIRS",
+    "assert_no_contamination",
+    "collect_train_hashes",
+    "sha256_file",
     "SampleRecord",
     "SplitReport",
     "compute_split_fingerprint",

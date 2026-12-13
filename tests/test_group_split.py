@@ -181,6 +181,79 @@ class GroupSplitTests(unittest.TestCase):
             verify_and_report_group_split(train_rec, val_rec)
         self.assertIn("vid_leak", str(ctx.exception))
 
+    def test_singleton_split_rejected_without_explicit_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_root = root / "real"
+            fake_root = root / "fake"
+            real_root.mkdir()
+            fake_root.mkdir()
+
+            real_images = []
+            fake_images = []
+            for idx in range(1, 11):
+                pr = real_root / f"real_{idx:05d}.jpg"
+                pf = fake_root / f"fake_{idx:05d}.jpg"
+                pr.touch()
+                pf.touch()
+                real_images.append(pr)
+                fake_images.append(pf)
+
+            train_rec, val_rec = grouped_train_val_split(
+                real_images=real_images,
+                fake_images=fake_images,
+                real_root=real_root,
+                fake_root=fake_root,
+                val_split=0.20,
+                seed=42,
+            )
+
+            with self.assertRaises(AssertionError) as ctx:
+                verify_and_report_group_split(train_rec, val_rec)
+            self.assertIn("max_frames_per_video=1", str(ctx.exception))
+
+            report = verify_and_report_group_split(
+                train_rec, val_rec, allow_singleton_groups=True
+            )
+            self.assertEqual(report.max_frames_per_video, 1)
+            self.assertEqual(report.multi_frame_videos, 0)
+            self.assertEqual(report.shared_video_ids, ())
+
+    def test_per_image_mode_avoids_cross_class_filename_collisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real_root = root / "real"
+            fake_root = root / "fake"
+            real_root.mkdir()
+            fake_root.mkdir()
+
+            real_images = []
+            fake_images = []
+            for idx in range(10):
+                pr = real_root / f"1000 ({idx}).jpg"
+                pf = fake_root / f"1000 ({idx}).jpg"
+                pr.touch()
+                pf.touch()
+                real_images.append(pr)
+                fake_images.append(pf)
+
+            train_rec, val_rec = grouped_train_val_split(
+                real_images=real_images,
+                fake_images=fake_images,
+                real_root=real_root,
+                fake_root=fake_root,
+                val_split=0.20,
+                seed=42,
+                per_image=True,
+            )
+            report = verify_and_report_group_split(
+                train_rec, val_rec, allow_singleton_groups=True
+            )
+            self.assertEqual(report.total_video_ids, 20)
+            self.assertEqual(report.max_frames_per_video, 1)
+            self.assertEqual(report.multi_frame_videos, 0)
+            self.assertEqual(report.shared_video_ids, ())
+
 
 if __name__ == "__main__":
     unittest.main()

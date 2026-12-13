@@ -8,11 +8,9 @@
 #   3. Robustness Degradation Sweeps (Quantization JPEG 90-30, Optical Blurs, Downsampling).
 # ==============================================================================
 
-import hashlib
 import json
-import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -20,11 +18,23 @@ from tqdm import tqdm
 
 from configs.config import GuardConfig, default_config
 from src.models.guard_model import GUARDModel
+from src.data.contamination import assert_no_contamination, collect_train_hashes
 from src.data.dataset import GUARDDataset, create_dataloader
 from src.data.augmentations import get_degradation_sweep_pipeline
 from src.utils.device import get_device
 from src.utils.logger import app_logger
 from src.utils.metrics import evaluate_predictions
+
+
+def _discover_benchmark_dirs(benchmarks_dir: Path) -> Dict[str, Path]:
+    """Discovers valid real/fake benchmark subdirectories inside benchmarks_dir."""
+    if not benchmarks_dir.is_dir():
+        return {}
+    return {
+        p.name: p
+        for p in sorted(benchmarks_dir.iterdir())
+        if p.is_dir() and (p / "real").is_dir() and (p / "fake").is_dir()
+    }
 
 
 class GUARDEvaluator:
@@ -40,6 +50,9 @@ class GUARDEvaluator:
         checkpoint_path: Optional[Union[str, Path]] = None,
         config: Optional[GuardConfig] = None,
         device: Optional[torch.device] = None,
+        train_dir: Optional[Union[str, Path, Sequence[Union[str, Path]]]] = None,
+        split_manifest_path: Optional[Union[str, Path]] = None,
+        train_hashes: Optional[Dict[str, str]] = None,
     ):
         """
         Parameters:
@@ -47,16 +60,63 @@ class GUARDEvaluator:
             checkpoint_path (Optional[Union[str, Path]]): Optional weights file to load.
             config (Optional[GuardConfig]): Master configuration.
             device (Optional[torch.device]): Evaluation device (CUDA/CPU).
+            train_dir (Optional[...]): Training dataset folder(s) for SHA-256 contamination check.
+            split_manifest_path (Optional[Union[str, Path]]): Training split manifest for contamination check.
+            train_hashes (Optional[Dict[str, str]]): Precomputed SHA-256 -> path map for training images.
         """
         self.config = config or default_config
         self.device = device or get_device()
         self.model = model.to(self.device)
+        self.checkpoint_path = Path(checkpoint_path) if checkpoint_path is not None else None
+        self.train_dir = train_dir
+        self.split_manifest_path = Path(split_manifest_path) if split_manifest_path is not None else None
+        self._explicit_train_hashes: Optional[Dict[str, str]] = dict(train_hashes) if train_hashes else None
 
         # If a pre-trained checkpoint path is provided, load weights
-        if checkpoint_path is not None:
-            self.load_checkpoint(Path(checkpoint_path))
+        if self.checkpoint_path is not None:
+            self.load_checkpoint(self.checkpoint_path)
 
         self.model.eval()
+
+    def _resolve_train_reference(
+        self,
+        train_dir: Optional[Union[str, Path, Sequence[Union[str, Path]]]] = None,
+        split_manifest_path: Optional[Union[str, Path]] = None,
+    ) -> Tuple[Dict[str, str], str]:
+        if split_manifest_path is not None or train_dir is not None:
+            return collect_train_hashes(
+                train_dirs=train_dir,
+                split_manifest_path=split_manifest_path,
+                checkpoint_path=self.checkpoint_path,
+            )
+        if self._explicit_train_hashes is not None:
+            if not self._explicit_train_hashes:
+                raise AssertionError("CONTAMINATION CHECK ABORTED: explicit train_hashes map is empty.")
+            return self._explicit_train_hashes, "explicit_train_hashes"
+        return collect_train_hashes(
+            train_dirs=self.train_dir,
+            split_manifest_path=self.split_manifest_path,
+            checkpoint_path=self.checkpoint_path,
+        )
+
+    def verify_contamination(
+        self,
+        eval_paths: Sequence[Union[str, Path]],
+        dataset_name: str,
+        train_dir: Optional[Union[str, Path, Sequence[Union[str, Path]]]] = None,
+        split_manifest_path: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Hashes all evaluation images (SHA-256) and aborts if any match training images."""
+        train_hashes, train_source = self._resolve_train_reference(
+            train_dir=train_dir,
+            split_manifest_path=split_manifest_path,
+        )
+        return assert_no_contamination(
+            eval_paths=eval_paths,
+            train_hashes=train_hashes,
+            dataset_name=dataset_name,
+            train_source_desc=train_source,
+        )
 
     def load_checkpoint(self, checkpoint_path: Path) -> None:
         """
@@ -81,10 +141,14 @@ class GUARDEvaluator:
     def evaluate_dataloader(
         self,
         data_loader: DataLoader,
-        dataset_name: str = "Test-Set"
+        dataset_name: str = "Test-Set",
+        train_dir: Optional[Union[str, Path, Sequence[Union[str, Path]]]] = None,
+        split_manifest_path: Optional[Union[str, Path]] = None,
+        _preverified_audit: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
-        Runs evaluation over a PyTorch DataLoader and computes complete metrics.
+        Runs mandatory SHA-256 train/eval contamination verification first, then
+        evaluates the PyTorch DataLoader and computes complete metrics.
 
         Parameters:
             data_loader (DataLoader): DataLoader instance.
@@ -93,6 +157,22 @@ class GUARDEvaluator:
         Returns:
             Dict[str, Any]: Comprehensive metrics dictionary.
         """
+        samples = getattr(data_loader.dataset, "samples", None)
+        if samples is None:
+            raise AssertionError(
+                f"CONTAMINATION CHECK ABORTED for '{dataset_name}': dataset does not expose '.samples' paths."
+            )
+        if _preverified_audit is not None:
+            contamination_audit = _preverified_audit
+        else:
+            eval_paths = [p for p, _ in samples]
+            contamination_audit = self.verify_contamination(
+                eval_paths,
+                dataset_name=dataset_name,
+                train_dir=train_dir,
+                split_manifest_path=split_manifest_path,
+            )
+
         self.model.eval()
         all_labels = []
         all_probs = []
@@ -116,14 +196,19 @@ class GUARDEvaluator:
 
         metrics = evaluate_predictions(y_true, y_scores)
         metrics["dataset_name"] = dataset_name
-        metrics["total_samples"] = len(y_true)
+        metrics["total_samples"] = int(len(y_true))
         real_mask = y_true == 0
         fake_mask = y_true == 1
+        metrics["real_count"] = int(np.sum(real_mask))
+        metrics["fake_count"] = int(np.sum(fake_mask))
         mean_real = float(np.mean(y_scores[real_mask])) if np.any(real_mask) else 0.0
         mean_fake = float(np.mean(y_scores[fake_mask])) if np.any(fake_mask) else 0.0
         metrics["mean_prob_real"] = mean_real
         metrics["mean_prob_fake"] = mean_fake
         metrics["score_separation"] = mean_fake - mean_real
+        metrics["train_overlap_total"] = 0
+        metrics["is_disjoint_from_train"] = True
+        metrics["contamination_check"] = contamination_audit
 
         app_logger.info(
             f"[{dataset_name}] Accuracy: {metrics['accuracy'] * 100:.2f}% | "
@@ -153,6 +238,7 @@ class GUARDEvaluator:
             Dict[str, Dict[str, Any]]: Evaluation results keyed by dataset name.
         """
         results = {}
+        prepared: List[Tuple[str, GUARDDataset]] = []
 
         for ds_name, ds_path in dataset_paths.items():
             path_obj = Path(ds_path)
@@ -166,7 +252,11 @@ class GUARDEvaluator:
                 app_logger.warning(f"Benchmark directory is empty: {path_obj}")
                 continue
 
-            loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=2)
+            self.verify_contamination([p for p, _ in ds.samples], dataset_name=ds_name)
+            prepared.append((ds_name, ds))
+
+        for ds_name, ds in prepared:
+            loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
             metrics = self.evaluate_dataloader(loader, dataset_name=ds_name)
             results[ds_name] = metrics
 
@@ -196,6 +286,7 @@ class GUARDEvaluator:
             "jpeg_sweep": {},
             "blur_sweep": {},
         }
+        self.verify_contamination([p for p, _ in dataset.samples], dataset_name="Degradation-Sweep-Source")
 
         # 1. JPEG Compression Sweep
         qualities = jpeg_qualities or self.config.evaluation.jpeg_sweep_qualities
@@ -268,34 +359,53 @@ class GUARDEvaluator:
             "summary_comparison": {},
         }
 
+        # Verify contamination on every existing condition dataset BEFORE any model inference
+        clean_benchmarks = _discover_benchmark_dirs(b_path)
+        if t_path.exists():
+            clean_benchmarks["In-Distribution-Test"] = t_path
+
+        prechecked_clean: Dict[str, GUARDDataset] = {}
+        for name, folder in clean_benchmarks.items():
+            ds = GUARDDataset(data_dir=folder, mode="val", target_size=(380, 380), enable_face_align=False)
+            ds = _balance_subsample(ds, max_samples)
+            if len(ds) > 0:
+                self.verify_contamination([p for p, _ in ds.samples], dataset_name=f"Clean-{name}")
+                prechecked_clean[name] = ds
+
+        sweep_source_folder = t_path if t_path.exists() else next(iter(clean_benchmarks.values()), None)
+        prechecked_sweep_ds: Optional[GUARDDataset] = None
+        if sweep_source_folder is not None and sweep_source_folder.exists():
+            base_ds = GUARDDataset(data_dir=sweep_source_folder, mode="val", target_size=(380, 380), enable_face_align=False)
+            base_ds = _balance_subsample(base_ds, max_samples)
+            if len(base_ds) > 0:
+                self.verify_contamination([p for p, _ in base_ds.samples], dataset_name="Condition2-Sweep-Source")
+                prechecked_sweep_ds = base_ds
+
+        degraded_folder = Path("data/processed/test_degraded")
+        prechecked_deg_ds: Optional[GUARDDataset] = None
+        if degraded_folder.exists():
+            ds_deg = GUARDDataset(data_dir=degraded_folder, mode="val", target_size=(380, 380), enable_face_align=False)
+            ds_deg = _balance_subsample(ds_deg, max_samples)
+            if len(ds_deg) > 0:
+                self.verify_contamination([p for p, _ in ds_deg.samples], dataset_name="Compound_JPEG50_Resize0.7x")
+                prechecked_deg_ds = ds_deg
+
         # ======================================================================
-        # CONDITION 1: CLEAN IMAGES (FF++, Celeb-DF, DFDC)
+        # CONDITION 1: CLEAN IMAGES (BENCHMARKS)
         # ======================================================================
         app_logger.info("=" * 70)
         app_logger.info(">>> CONDITION 1: Evaluating on CLEAN Images (Uncorrupted)")
         app_logger.info("=" * 70)
 
-        clean_benchmarks = {
-            "FaceForensics++": b_path / "FaceForensics++",
-            "Celeb-DF": b_path / "Celeb-DF",
-            "DFDC": b_path / "DFDC",
-        }
-        if t_path.exists():
-            clean_benchmarks["In-Distribution-Test"] = t_path
-
         clean_accuracies = []
         clean_aucs = []
 
-        for name, folder in clean_benchmarks.items():
-            if folder.exists():
-                ds = GUARDDataset(data_dir=folder, mode="val", target_size=(380, 380), enable_face_align=False)
-                ds = _balance_subsample(ds, max_samples)
-                if len(ds) > 0:
-                    loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
-                    metrics = self.evaluate_dataloader(loader, dataset_name=f"Clean-{name}")
-                    report["condition_1_clean"][name] = metrics
-                    clean_accuracies.append(metrics["accuracy"])
-                    clean_aucs.append(metrics["auc_roc"])
+        for name, ds in prechecked_clean.items():
+            loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
+            metrics = self.evaluate_dataloader(loader, dataset_name=f"Clean-{name}")
+            report["condition_1_clean"][name] = metrics
+            clean_accuracies.append(metrics["accuracy"])
+            clean_aucs.append(metrics["auc_roc"])
 
         avg_clean_acc = float(np.mean(clean_accuracies)) if clean_accuracies else 0.0
         avg_clean_auc = float(np.mean(clean_aucs)) if clean_aucs else 0.0
@@ -311,14 +421,9 @@ class GUARDEvaluator:
         app_logger.info(">>> CONDITION 2: Evaluating on DEGRADED Images (Real-World Corruption)")
         app_logger.info("=" * 70)
 
-        # Use in-distribution test or FF++ as source dataset for degradation testing
-        sweep_source_folder = t_path if t_path.exists() else (b_path / "FaceForensics++")
         degraded_accuracies = []
 
-        if sweep_source_folder.exists():
-            base_ds = GUARDDataset(data_dir=sweep_source_folder, mode="val", target_size=(380, 380), enable_face_align=False)
-            base_ds = _balance_subsample(base_ds, max_samples)
-
+        if prechecked_sweep_ds is not None:
             degradation_configs = [
                 ("JPEG_Q85_Mild", {"jpeg_quality": 85}),
                 ("JPEG_Q60_Medium", {"jpeg_quality": 60}),
@@ -329,27 +434,22 @@ class GUARDEvaluator:
             ]
 
             for deg_name, deg_params in degradation_configs:
-                base_ds.augmentation.transform = get_degradation_sweep_pipeline(
+                prechecked_sweep_ds.augmentation.transform = get_degradation_sweep_pipeline(
                     jpeg_quality=deg_params.get("jpeg_quality"),
                     blur_limit=deg_params.get("blur_limit"),
                     downscale_scale=deg_params.get("downscale_scale"),
                     target_size=(380, 380)
                 )
-                loader = create_dataloader(base_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+                loader = create_dataloader(prechecked_sweep_ds, batch_size=batch_size, shuffle=False, num_workers=0)
                 metrics = self.evaluate_dataloader(loader, dataset_name=f"Degraded-{deg_name}")
                 report["condition_2_degraded"][deg_name] = metrics
                 degraded_accuracies.append(metrics["accuracy"])
 
-        # Check for pre-rendered degraded test folder
-        degraded_folder = Path("data/processed/test_degraded")
-        if degraded_folder.exists():
-            ds_deg = GUARDDataset(data_dir=degraded_folder, mode="val", target_size=(380, 380), enable_face_align=False)
-            ds_deg = _balance_subsample(ds_deg, max_samples)
-            if len(ds_deg) > 0:
-                loader = create_dataloader(ds_deg, batch_size=batch_size, shuffle=False, num_workers=0)
-                metrics = self.evaluate_dataloader(loader, dataset_name="Compound_JPEG50_Resize0.7x")
-                report["condition_2_degraded"]["Compound_JPEG50_Resize0.7x"] = metrics
-                degraded_accuracies.append(metrics["accuracy"])
+        if prechecked_deg_ds is not None:
+            loader = create_dataloader(prechecked_deg_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+            metrics = self.evaluate_dataloader(loader, dataset_name="Compound_JPEG50_Resize0.7x")
+            report["condition_2_degraded"]["Compound_JPEG50_Resize0.7x"] = metrics
+            degraded_accuracies.append(metrics["accuracy"])
 
         avg_degraded_acc = float(np.mean(degraded_accuracies)) if degraded_accuracies else 0.0
         report["condition_2_degraded"]["_aggregate"] = {
@@ -400,74 +500,37 @@ class GUARDEvaluator:
 
         return report
 
-    @staticmethod
-    def _collect_image_md5s(paths: List[Union[str, Path]]) -> Set[str]:
-        hashes: Set[str] = set()
-        for raw in paths:
-            p = Path(raw)
-            if p.is_file():
-                hashes.add(hashlib.md5(p.read_bytes()).hexdigest())
-        return hashes
-
-    @staticmethod
-    def _collect_dir_md5s(data_dir: Path) -> Dict[str, Set[str]]:
-        valid_ext = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
-        result: Dict[str, Set[str]] = {"real": set(), "fake": set(), "all": set()}
-        for cls in ("real", "fake"):
-            sub = data_dir / cls
-            if not sub.is_dir():
-                continue
-            for p in sub.rglob("*"):
-                if p.is_file() and p.suffix.lower() in valid_ext:
-                    digest = hashlib.md5(p.read_bytes()).hexdigest()
-                    result[cls].add(digest)
-                    result["all"].add(digest)
-        return result
-
     def run_cross_generator_test(
         self,
         target_datasets: Dict[str, Union[str, Path]],
-        in_dist_dir: Optional[Union[str, Path]] = "data/processed/test",
-        train_dir: Optional[Union[str, Path]] = "data/processed/train",
+        in_dist_dir: Optional[Union[str, Path]] = None,
+        train_dir: Optional[Union[str, Path, Sequence[Union[str, Path]]]] = None,
         split_manifest_path: Optional[Union[str, Path]] = None,
         batch_size: int = 16,
         max_samples: Optional[int] = None,
         enable_face_align: bool = False,
-        strict_leakage: bool = False,
+        strict_leakage: bool = True,
+        target_size: Tuple[int, int] = (380, 380),
     ) -> Dict[str, Any]:
         """
         Evaluates cross-generator generalization on unseen generator/dataset targets
-        while verifying byte-hash disjointness from the training set.
+        while unconditionally enforcing SHA-256 disjointness from the training set.
         """
-        train_real_hashes: Set[str] = set()
-        train_fake_hashes: Set[str] = set()
-        train_source_label = "unspecified"
-
-        if split_manifest_path is not None:
-            manifest_file = Path(split_manifest_path)
-            manifest_payload = json.loads(manifest_file.read_text(encoding="utf-8"))
-            train_entries = manifest_payload.get("train", [])
-            train_real_hashes = self._collect_image_md5s(
-                [e["path"] for e in train_entries if int(e.get("label", -1)) == 0]
+        if not strict_leakage:
+            raise ValueError(
+                "strict_leakage=False is disabled: pre-evaluation SHA-256 contamination checks cannot be skipped."
             )
-            train_fake_hashes = self._collect_image_md5s(
-                [e["path"] for e in train_entries if int(e.get("label", -1)) == 1]
-            )
-            train_source_label = str(manifest_file)
-        elif train_dir is not None and Path(train_dir).exists():
-            train_path = Path(train_dir)
-            dir_hashes = self._collect_dir_md5s(train_path)
-            train_real_hashes = dir_hashes["real"]
-            train_fake_hashes = dir_hashes["fake"]
-            train_source_label = str(train_path)
 
-        train_all_hashes = train_real_hashes | train_fake_hashes
+        train_hashes, train_source_label = self._resolve_train_reference(
+            train_dir=train_dir,
+            split_manifest_path=split_manifest_path,
+        )
 
-        def _evaluate_split(split_name: str, folder: Path) -> Dict[str, Any]:
+        def _prepare_dataset(split_name: str, folder: Path) -> GUARDDataset:
             ds = GUARDDataset(
                 data_dir=folder,
                 mode="val",
-                target_size=(380, 380),
+                target_size=target_size,
                 enable_face_align=enable_face_align,
             )
             ds.samples.sort(key=lambda item: (item[1], item[0]))
@@ -476,69 +539,76 @@ class GUARDEvaluator:
                 reals = [s for s in ds.samples if s[1] == 0][:half]
                 fakes = [s for s in ds.samples if s[1] == 1][:half]
                 ds.samples = reals + fakes
+            return ds
 
-            real_paths = [p for p, lbl in ds.samples if lbl == 0]
-            fake_paths = [p for p, lbl in ds.samples if lbl == 1]
-            eval_real_hashes = self._collect_image_md5s(real_paths)
-            eval_fake_hashes = self._collect_image_md5s(fake_paths)
+        prepared_in_dist: Optional[Tuple[GUARDDataset, Dict[str, Any]]] = None
+        if in_dist_dir is not None and Path(in_dist_dir).exists():
+            ds_in_dist = _prepare_dataset("In-Distribution-Test", Path(in_dist_dir))
+            audit_in_dist = assert_no_contamination(
+                [p for p, _ in ds_in_dist.samples],
+                train_hashes=train_hashes,
+                dataset_name="In-Distribution-Test",
+                train_source_desc=train_source_label,
+            )
+            prepared_in_dist = (ds_in_dist, audit_in_dist)
 
-            overlap_real = len(eval_real_hashes & train_all_hashes)
-            overlap_fake = len(eval_fake_hashes & train_all_hashes)
-            overlap_total = overlap_real + overlap_fake
-            is_disjoint = overlap_total == 0
-
-            loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
-            metrics = self.evaluate_dataloader(loader, dataset_name=split_name)
-            metrics["real_count"] = len(real_paths)
-            metrics["fake_count"] = len(fake_paths)
-            metrics["train_overlap_real"] = overlap_real
-            metrics["train_overlap_fake"] = overlap_fake
-            metrics["train_overlap_total"] = overlap_total
-            metrics["is_disjoint_from_train"] = is_disjoint
-            return metrics
+        prepared_targets: List[Tuple[str, GUARDDataset, Dict[str, Any]]] = []
+        for target_name, raw_folder in target_datasets.items():
+            folder = Path(raw_folder)
+            if not folder.exists():
+                app_logger.warning(f"Cross-generator target missing, skipping: {folder}")
+                continue
+            ds_target = _prepare_dataset(target_name, folder)
+            if len(ds_target) == 0:
+                app_logger.warning(f"Cross-generator target is empty, skipping: {folder}")
+                continue
+            audit_target = assert_no_contamination(
+                [p for p, _ in ds_target.samples],
+                train_hashes=train_hashes,
+                dataset_name=target_name,
+                train_source_desc=train_source_label,
+            )
+            prepared_targets.append((target_name, ds_target, audit_target))
 
         in_dist_metrics: Optional[Dict[str, Any]] = None
-        if in_dist_dir is not None and Path(in_dist_dir).exists():
-            in_dist_metrics = _evaluate_split("In-Distribution-Test", Path(in_dist_dir))
-            if strict_leakage and not in_dist_metrics["is_disjoint_from_train"]:
-                raise AssertionError(
-                    f"In-distribution test overlaps with training set ({in_dist_metrics['train_overlap_total']} files)."
-                )
+        if prepared_in_dist is not None:
+            ds_in_dist, audit_in_dist = prepared_in_dist
+            loader = create_dataloader(ds_in_dist, batch_size=batch_size, shuffle=False, num_workers=0)
+            in_dist_metrics = self.evaluate_dataloader(
+                loader,
+                dataset_name="In-Distribution-Test",
+                _preverified_audit=audit_in_dist,
+            )
 
         unseen_results: Dict[str, Dict[str, Any]] = {}
         disjoint_aucs: List[float] = []
         disjoint_accs: List[float] = []
         disjoint_names: List[str] = []
 
-        for target_name, raw_folder in target_datasets.items():
-            folder = Path(raw_folder)
-            if not folder.exists():
-                app_logger.warning(f"Cross-generator target missing, skipping: {folder}")
-                continue
-            metrics = _evaluate_split(target_name, folder)
+        for target_name, ds_target, audit_target in prepared_targets:
+            loader = create_dataloader(ds_target, batch_size=batch_size, shuffle=False, num_workers=0)
+            metrics = self.evaluate_dataloader(
+                loader,
+                dataset_name=target_name,
+                _preverified_audit=audit_target,
+            )
             if in_dist_metrics is not None:
                 metrics["acc_gap_vs_in_dist"] = in_dist_metrics["accuracy"] - metrics["accuracy"]
                 metrics["auc_gap_vs_in_dist"] = in_dist_metrics["auc_roc"] - metrics["auc_roc"]
 
-            if strict_leakage and not metrics["is_disjoint_from_train"]:
-                raise AssertionError(
-                    f"Cross-generator target '{target_name}' overlaps training set "
-                    f"({metrics['train_overlap_total']} matching file hashes)."
-                )
-
             unseen_results[target_name] = metrics
-            if metrics["is_disjoint_from_train"]:
-                disjoint_names.append(target_name)
-                disjoint_accs.append(metrics["accuracy"])
-                disjoint_aucs.append(metrics["auc_roc"])
+            disjoint_names.append(target_name)
+            disjoint_accs.append(metrics["accuracy"])
+            disjoint_aucs.append(metrics["auc_roc"])
 
         mean_disjoint_acc = float(np.mean(disjoint_accs)) if disjoint_accs else 0.0
         mean_disjoint_auc = float(np.mean(disjoint_aucs)) if disjoint_aucs else 0.0
 
         summary: Dict[str, Any] = {
             "ablation_mode": "dual_stream" if getattr(self.model, "use_frequency", True) else "spatial_only",
+            "hash_algorithm": "sha256",
             "train_source": train_source_label,
-            "train_unique_hashes": len(train_all_hashes),
+            "train_unique_hashes": len(train_hashes),
             "in_dist_accuracy": in_dist_metrics["accuracy"] if in_dist_metrics else None,
             "in_dist_auc_roc": in_dist_metrics["auc_roc"] if in_dist_metrics else None,
             "disjoint_targets_evaluated": disjoint_names,

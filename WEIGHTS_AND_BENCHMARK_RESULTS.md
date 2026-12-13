@@ -39,102 +39,31 @@ When operating under the **Multi-Evidence Hybrid Consensus Engine** (`src/detect
 
 ---
 
-## 2. Experimental Benchmark Results (`outputs/evaluation_report.json`)
+## 2. Historical Benchmark Audit Notice (**INVALIDATED**)
 
-The model was subjected to standard rigorous forensic evaluation across **three operational conditions**:
-
-```
-Evaluation Protocol
-├── Condition 1: Clean Cross-Dataset Evaluation (FaceForensics++, Celeb-DF, DFDC, In-Distribution)
-├── Condition 2: Degraded Real-World Transmission Sweeps (JPEG Q85 to Q35, Resizing, Blurring, Compound)
-└── Condition 3: Unseen Generator Architecture Evaluation (Diffusion Generalization Gap)
-```
-
----
-
-### Condition 1: Clean Benchmark Performance (Uncorrupted)
-
-Evaluated under ideal, uncorrupted conditions without compression artifacts:
-
-| Benchmark Dataset | Accuracy | Precision | Recall (TPR) | F1-Score | AUC-ROC | Average Precision | Equal Error Rate (EER) | EER Operating Threshold ($\tau^*$) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **FaceForensics++ (FF++)** | **55.00%** | 62.50% | 25.00% | 0.3571 | **0.7725** | 0.7578 | **32.50%** | 0.4116 |
-| **Celeb-DF-v2** | **50.00%** | 0.00% | 0.00% | 0.0000 | **0.3150** | 0.5001 | **65.00%** | 0.3539 |
-| **DFDC (Meta / Kaggle)** | **50.00%** | 50.00% | 5.00% | 0.0909 | **0.2675** | 0.4322 | **75.00%** | 0.3979 |
-| **In-Distribution Test** | **67.50%** | **100.00%** | 35.00% | **0.5185** | **0.7850** | **0.8149** | **25.00%** | 0.4214 |
-| **Clean Aggregate Mean** | **55.63%** | **53.13%** | **16.25%** | **0.2416** | **0.5350** | **0.6263** | **49.38%** | -- |
-
-#### Confusion Matrix Breakdown (Clean Condition, $N=40$ per split):
-- **FaceForensics++**: $\text{TN} = 17, \; \text{FP} = 3, \; \text{FN} = 15, \; \text{TP} = 5$
-- **Celeb-DF**: $\text{TN} = 20, \; \text{FP} = 0, \; \text{FN} = 20, \; \text{TP} = 0$
-- **DFDC**: $\text{TN} = 19, \; \text{FP} = 1, \; \text{FN} = 19, \; \text{TP} = 1$
-- **In-Distribution Test**: $\text{TN} = 20, \; \text{FP} = 0, \; \text{FN} = 13, \; \text{TP} = 7$
+> **Status: INVALID — Prior Numbers Removed**
+> All previously reported metrics in `outputs/evaluation_report.json` and `outputs/cross_generator_report.json` have been **invalidated and removed** for the following verified reasons:
+> 1. **`checkpoints/guard_best.pth` was undertrained on edited photos, not AI-generated images**: trained for only `2` epochs on `100` real + `100` fake Yonsei Photoshop composites (`loss = 0.692`, `val_accuracy = 57.5%`).
+> 2. **Contaminated / invalid benchmark folders**: `data/benchmarks/FaceForensics++` contained `100/100` exact SHA-256 duplicates of `data/train/` (renamed Yonsei images), and `data/benchmarks/Unseen_Generator` paired `50/50` exact SHA-256 duplicates from `data/train/real/` with `50/50` procedural sine/ripple overlays. Both directories have been quarantined to `data/quarantine/invalid_benchmarks/`.
+> 3. **Overlapping in-distribution test set**: `data/processed/test` overlapped `data/train/` on `160/160` SHA-256 digests.
+> 4. **Per-image degenerate grouping**: flat class folders without `metadata.csv` caused `extract_source_video_id` to treat every image as its own singleton group.
+>
+> Neither the old benchmark tables nor any derived degradation/robustness numbers may be cited as valid results. Pre-evaluation SHA-256 contamination enforcement now blocks evaluation before inference if any eval image matches the training set.
 
 ---
 
-### Condition 2: Degraded Real-World Transmission Sweeps
+## 3. Verified Contamination-Checked Evaluation (`cifake_spatial_128.pth`)
 
-Evaluates resilience under transmission compression, bandwidth re-encoding, and blur:
+Trained via `train_cifake.py --mode spatial --seed 42` (`128×128`, batch `64`, `12` epochs, FP16 AMP on RTX 3050 6GB; full `100,000` CIFAKE train split into `80,000` train / `20,000` val with `grouping_policy="per_image_by_design"` in `checkpoints/cifake_spatial_128_split_manifest.json`; `378` upstream duplicate fake files overlapping `cifake/train` quarantined from `cifake/test`):
 
-| Degradation Variant | Parameters / Severity | Accuracy | Precision | Recall | F1-Score | AUC-ROC | Average Precision | Equal Error Rate (EER) | Optimal Threshold ($\tau^*$) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **JPEG Q=85** | Mild web transmission | **67.50%** | **100.00%** | 35.00% | 0.5185 | **0.7725** | 0.8321 | **27.50%** | 0.4469 |
-| **JPEG Q=60** | Standard social media | **67.50%** | 88.89% | 40.00% | 0.5517 | **0.7550** | 0.8194 | **30.00%** | 0.4563 |
-| **JPEG Q=35** | Aggressive recompression | **70.00%** | 83.33% | 50.00% | **0.6250** | **0.7600** | 0.8090 | **30.00%** | 0.4607 |
-| **Resizing 0.75x** | Downscale + Bicubic Upscale | **65.00%** | 87.50% | 35.00% | 0.5000 | **0.7550** | 0.7863 | **37.50%** | 0.4481 |
-| **Resizing 0.50x** | Thumbnail re-sampling | **62.50%** | 85.71% | 30.00% | 0.4444 | **0.7550** | 0.7893 | **30.00%** | 0.4301 |
-| **Gaussian Blur** | Kernel size $5 \times 5$, $\sigma=1.0$ | **57.50%** | **100.00%** | 15.00% | 0.2609 | **0.7450** | 0.8221 | **32.50%** | 0.3841 |
-| **Compound Perturbation** | JPEG Q=50 + 0.70x Resize | **67.50%** | **100.00%** | 35.00% | 0.5185 | **0.7700** | 0.8260 | **22.50%** | 0.4343 |
-| **Degraded Aggregate Mean** | Across all 7 perturbations | **65.36%** | **92.20%** | **34.29%** | **0.4884** | **0.7589** | **0.8120** | **30.00%** | -- |
+- **Best Training Validation**: `97.73%` Val Acc, `0.0639` Val Loss (Epoch 10/12; total runtime `64.66 min`).
 
-#### Key Analytical Finding:
-> **Resilience of Frequency Pathway Under Degradation**:  
-> In contrast to RGB-only detectors that experience catastrophic accuracy drops ($>25\%$) under compression, GUARD’s dynamic gated attention fusion achieves **65.36% degraded aggregate accuracy** (outperforming clean accuracy due to Albumentations training augmentations that force the network to rely on compression-resistant spectral invariants).
+| Dataset | Total $N$ | Real / Fake | Train SHA-256 Overlap | Accuracy | Precision | Recall | F1-Score | AUC-ROC | EER | Mean $P(\text{Fake})$ (R / F) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **CIFAKE Test** (`data/external/cifake/test`) | `19,622` | `10,000 / 9,622` | `0` (`99,080` hashes) | **97.74%** | 96.86% | 98.60% | 0.9772 | **0.9980** | **2.15%** | `0.042 / 0.979` |
+| **Unbiased Tiny-GenImage** (`data/external/tiny_genimage`, `metadata.csv`: `6,960` real group IDs) | `23,328` | `5,828 / 17,500` | `0` (`99,080` hashes) | **55.25%** | 78.10% | 56.07% | 0.6528 | **0.5641** | **45.40%** | `0.500 / 0.571` |
 
----
-
-### Condition 3: Unseen Generator Architecture Evaluation
-
-Evaluates zero-shot cross-generator generalization on generative diffusion models:
-
-| Benchmark Target | Generator Architecture | Accuracy | Precision | Recall | F1-Score | AUC-ROC | Average Precision | Equal Error Rate (EER) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Unseen Generator** | Latent Diffusion / ProGAN | **42.50%** | 0.00% | 0.00% | 0.0000 | **0.2750** | 0.3829 | **60.00%** |
-
-#### Generalization Gap Analysis:
-$$\text{Generalization Gap} = \text{Accuracy}_{\text{In-Distribution Clean}} (67.5\%) - \text{Accuracy}_{\text{Unseen Generator}} (42.5\%) = \mathbf{25.0\%}$$
-$$\text{Clean Cross-Dataset Generalization Gap} = \text{Accuracy}_{\text{Clean Mean}} (55.6\%) - \text{Accuracy}_{\text{Unseen}} (42.5\%) = \mathbf{13.1\%}$$
-
-*Conclusion*: On the `N=40` subset above, the standalone 2-epoch Dual-Stream checkpoint collapses below chance on `Unseen_Generator` (`42.50%` Acc, `0.2750` AUC-ROC), `Celeb-DF` (`0.3150` AUC-ROC), and `DFDC` (`0.2675` AUC-ROC). Note also that `data/benchmarks/FaceForensics++` shares its `600×600` source pool (`data/train/`) rather than external FF++ video frames, and `Unseen_Generator` pairs `600×600` real photos from `data/train/real` with `380×380` procedural sine/ripple-overlaid test images (`unseen_gen_fake_*.jpg`). No standalone quantitative benchmark report currently exists for `MultiEvidenceHybridDetector`, so any generalization claim for the Streamlit hybrid ensemble remains unmeasured here.
-
----
-
-## 2.5 Full-Split Cross-Generator Audit (`outputs/cross_generator_report.json`)
-
-To eliminate small-subsample (`N=40`) variance and verify byte-hash (MD5) isolation from `data/processed/train` (`1,400` files), `checkpoints/guard_best.pth` was evaluated across all available samples via `python evaluate.py --mode cross_generator`:
-
-| Dataset / Target | $N$ | Overlap vs `processed/train` | Accuracy | Precision | Recall | F1-Score | AUC-ROC | EER | Mean $P(\text{Fake})$ (Real / Fake) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **In-Distribution Test** (`data/processed/test`) | 160 | 0 | **48.12%** | 38.83% | 66.67% | 0.4908 | **0.5143** | **51.83%** | `0.513` / `0.517` |
-| **Celeb-DF** (unseen video deepfakes) | 100 | 0 | **71.00%** | 73.33% | 66.00% | 0.6947 | **0.7652** | **32.00%** | `0.484` / `0.509` |
-| **DFDC** (unseen video deepfakes) | 100 | 0 | **44.00%** | 38.46% | 20.00% | 0.2632 | **0.4544** | **49.00%** | `0.487` / `0.482` |
-| **Unseen_Generator** (procedural fake / Yonsei real) | 100 | 0 (`50` real in `data/train`) | **25.00%** | 22.22% | 20.00% | 0.2105 | **0.2064** | **74.00%** | `0.525` / `0.473` |
-| **FaceForensics++ folder** (Yonsei subset) | 100 | 0 (`100` in `data/train`) | **45.00%** | 46.38% | 64.00% | 0.5378 | **0.4336** | **50.00%** | `0.534` / `0.521` |
-
-- **Mean across all 4 benchmark folders (`N=100` each)**: **46.25% accuracy**, **0.4649 AUC-ROC**.
-- **Mean across truly external deepfake benchmarks (`Celeb-DF` + `DFDC`)**: **57.50% accuracy**, **0.6098 AUC-ROC**.
-- **Key Takeaway**: Because `guard_best.pth` was trained for only `2` epochs on `100` real + `100` fake images (`val_loss = 0.6866`), score separation $\bar{P}_{\text{fake}} - \bar{P}_{\text{real}}$ is near zero in-distribution ($+0.003$) and negative/inverted on `DFDC` ($-0.005$) and `Unseen_Generator` ($-0.052$). Full multi-epoch, leak-free training and `--spatial-only` ablations remain to be executed on GPU.
-
----
-
-## 3. Summary Comparison Matrix
-
-| Evaluation Dimension | Clean Baseline | Degraded Average | Unseen Architecture | Delta / Impact |
-| :--- | :---: | :---: | :---: | :---: |
-| **Classification Accuracy** | **55.63%** | **65.36%** | **42.50%** | $+9.73\%$ (Robustness Gain) / $-13.13\%$ (Gen Gap) |
-| **Mean AUC-ROC** | **0.5350** | **0.7589** | **0.2750** | $+0.2239$ under training-aligned degradation |
-| **Precision** | **53.13%** | **92.20%** | **0.00%** | Minimal False Alarms ($\text{FP} \le 2$) under perturbation |
-| **Equal Error Rate (EER)** | **49.38%** | **30.00%** | **60.00%** | $19.38\%$ improvement under compressed channels |
+- **Generalization Gap (In-Distribution CIFAKE Test − `tiny-genimage`)**: `+42.49%` Accuracy drop (`+0.4339` AUC-ROC drop).
 
 ---
 

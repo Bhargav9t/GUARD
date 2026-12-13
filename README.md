@@ -6,7 +6,7 @@
 
 GUARD is a multimodal deepfake and AI-generated image/video forensic research prototype. It pairs a spatial EfficientNet-B4 stream with a 2D FFT/DCT frequency residual stream via dynamic gated attention fusion, alongside an optional multi-backbone hybrid inference dashboard and video temporal flicker pipeline.
 
-> **Current Benchmark Reality**: The repository's initial 2-epoch `checkpoints/guard_best.pth` weights (`100` real + `100` fake samples) do **not** yet generalize reliably across unseen generators (`0.2064`–`0.7652` AUC-ROC across full cross-generator tests; see [Measured Benchmark & Cross-Generator Results](#-measured-benchmark-evaluation-results) and [WEIGHTS_AND_BENCHMARK_RESULTS.md](WEIGHTS_AND_BENCHMARK_RESULTS.md)).
+> **Baseline & Audit Notice**: Prior 2-epoch results (`checkpoints/guard_best.pth`) and legacy `data/benchmarks/FaceForensics++` / `Unseen_Generator` tables were **invalidated and removed** after audit proved `checkpoints/guard_best.pth` was undertrained on Yonsei Photoshop composites (`100` real + `100` fake, `2` epochs), `FaceForensics++` contained 100% SHA-256 duplicates of `data/train/`, and `Unseen_Generator` paired `data/train/real` duplicates with procedural ripple overlays. See [WEIGHTS_AND_BENCHMARK_RESULTS.md](WEIGHTS_AND_BENCHMARK_RESULTS.md) for current verified status.
 
 > 📚 **Technical & Mathematical Documentation**:
 > - [**WEIGHTS_AND_BENCHMARK_RESULTS.md**](WEIGHTS_AND_BENCHMARK_RESULTS.md): Detailed registry of all checkpoint weights, parameter counts, download links, and full empirical benchmark evaluation tables.
@@ -170,47 +170,19 @@ streamlit run app.py
 ---
 
 ## 📊 Measured Benchmark Evaluation Results
-Evaluated on FaceForensics++, Celeb-DF, DFDC, and Unseen Diffusion Generators:
 
-### Condition 1: Clean Images (Uncorrupted)
-| Benchmark Dataset | Accuracy | AUC-ROC | EER | F1-Score |
-| :--- | :---: | :---: | :---: | :---: |
-| **FaceForensics++** | 55.00% | 0.7725 | 32.50% | 0.3571 |
-| **Celeb-DF** | 50.00% | 0.3150 | 65.00% | 0.0000 |
-| **DFDC** | 50.00% | 0.2675 | 75.00% | 0.0909 |
-| **In-Distribution Test** | 67.50% | 0.7850 | 25.00% | 0.5185 |
-| **Average Clean Aggregate** | **55.62%** | **0.5350** | -- | -- |
+> **Legacy Results Invalidated**: All previously reported `evaluation_report.json` and `cross_generator_report.json` numbers on `checkpoints/guard_best.pth` have been marked **INVALID** and removed. Those runs evaluated an undertrained 2-epoch Yonsei Photoshop-edit prototype (`100` real + `100` fake, `loss = 0.692`, `val_accuracy = 57.5%`) against contaminated/misnamed folders (`FaceForensics++` = 100% `data/train/` SHA-256 duplicates; `Unseen_Generator` = `data/train/real/` duplicates + procedural sine/ripple overlays; `data/processed/test` = 160/160 `data/train/` duplicates). Both folders are quarantined in `data/quarantine/invalid_benchmarks/`, and mandatory SHA-256 contamination checking now blocks any contaminated evaluation before inference.
 
-### Condition 2: Degraded Images (Real-World Corruptions)
-| Degradation Perturbation | Accuracy | AUC-ROC | EER | F1-Score |
-| :--- | :---: | :---: | :---: | :---: |
-| **JPEG Q=85 (Mild Transmission)** | 67.50% | 0.7725 | 27.50% | 0.5185 |
-| **JPEG Q=60 (Moderate Social Media)** | 67.50% | 0.7550 | 30.00% | 0.5517 |
-| **JPEG Q=35 (Heavy Recompression)** | 70.00% | 0.7600 | 30.00% | 0.6250 |
-| **Resizing 0.75x (Downscale & Upscale)** | 65.00% | 0.7550 | 37.50% | 0.5000 |
-| **Resizing 0.50x (Severe Thumbnailing)** | 62.50% | 0.7550 | 30.00% | 0.4444 |
-| **Gaussian Blur (Kernel=5)** | 57.50% | 0.7450 | 32.50% | 0.2609 |
-| **Compound (JPEG Q=50 + 0.70x Resize)** | 67.50% | 0.7700 | 22.50% | 0.5185 |
-| **Average Degraded Aggregate** | **65.36%** | -- | -- | -- |
+### Verified Contamination-Checked CIFAKE Baseline & `tiny-genimage` Holdout (`checkpoints/cifake_spatial_128.pth`)
 
-### Condition 3: Unseen Generator Architecture & Generalization Gap (`outputs/evaluation_report.json`, $N=40$)
-| Generator Architecture | Accuracy | AUC-ROC | EER | F1-Score |
-| :--- | :---: | :---: | :---: | :---: |
-| **Unseen Generator** | 42.50% | 0.2750 | 60.00% | 0.0000 |
-| **Visible Generalization Gap** | **+13.13%** | -- | -- | -- |
+Trained with `train_cifake.py --mode spatial --seed 42` (`128×128`, batch `64`, `12` epochs, FP16 AMP on RTX 3050 6GB, `80,000` train / `20,000` val per-image split recorded in `checkpoints/cifake_spatial_128_split_manifest.json`; `378` upstream duplicate fake files shared between `cifake/train` and `cifake/test` were quarantined out of `cifake/test`):
 
-### Full-Split Cross-Generator Audit (`outputs/cross_generator_report.json`)
-Reproducible full-sample evaluation (`python evaluate.py --mode cross_generator --checkpoint checkpoints/guard_best.pth`) verifying MD5 disjointness against `data/processed/train` (`1,400` files):
+| Evaluation Split | Total $N$ (Real / Fake) | Train SHA-256 Overlap | Accuracy | AUC-ROC | EER | F1-Score | Mean $P(\text{Real}/\text{Fake})$ | Report |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **CIFAKE Test** (`data/external/cifake/test`) | `19,622` (`10,000 / 9,622`) | `0` (`99,080` train hashes checked) | **97.74%** | **0.9980** | **2.15%** | **0.9772** | `0.042 / 0.979` | [`outputs/cifake_spatial_128_test_report.json`](outputs/cifake_spatial_128_test_report.json) |
+| **Unbiased Tiny-GenImage Holdout** (`data/external/tiny_genimage`) | `23,328` (`5,828 / 17,500`) | `0` (`99,080` train hashes checked) | **55.25%** | **0.5641** | **45.40%** | **0.6528** | `0.500 / 0.571` | [`outputs/cifake_to_tiny_genimage_holdout_report.json`](outputs/cifake_to_tiny_genimage_holdout_report.json) |
 
-| Benchmark Dataset | $N$ | Accuracy | AUC-ROC | EER | F1-Score | Mean $P(\text{Real}/\text{Fake})$ | Caveat / Provenance |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **In-Distribution Test** (`data/processed/test`) | 160 | 48.12% | 0.5143 | 51.83% | 0.4908 | `0.513 / 0.517` | Full split vs `N=40` subset above |
-| **Celeb-DF** | 100 | 71.00% | 0.7652 | 32.00% | 0.6947 | `0.484 / 0.509` | 0 MD5 overlap with `data/train` |
-| **DFDC** | 100 | 44.00% | 0.4544 | 49.00% | 0.2632 | `0.487 / 0.482` | 0 MD5 overlap; inverted scores |
-| **Unseen_Generator** | 100 | 25.00% | 0.2064 | 74.00% | 0.2105 | `0.525 / 0.473` | Procedural `380×380` fake vs `600×600` `data/train/real` |
-| **FaceForensics++ folder** | 100 | 45.00% | 0.4336 | 50.00% | 0.5378 | `0.534 / 0.521` | Matches `data/train/` MD5 pool (not external FF++) |
-
-> **Honest Assessment**: Across the full cross-generator protocol, the current 2-epoch checkpoint collapses on unseen generators (`0.4649` mean AUC across all 4 targets; `0.6098` mean AUC across disjoint `Celeb-DF` + `DFDC`) and exhibits near-random confidence separation on `In-Distribution Test` (`0.5143` AUC). Full GPU training and Dual-Stream vs. `--spatial-only` ablations are required before making generalization claims.
+- **Cross-Generator Gap (In-Distribution CIFAKE Test − Unseen `tiny-genimage`)**: **-42.49% accuracy** (**-0.4339 AUC-ROC**). Even a well-trained 97.74% CIFAKE spatial classifier drops near chance on unseen higher-resolution ImageNet / multi-generator JPEG Q96 holdout (`ADM`, `BigGAN`, `Midjourney`, `VQDM`, `GLIDE`, `SD v1.5`, `Wukong`).
 
 ---
 

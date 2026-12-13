@@ -91,15 +91,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--train-dir",
-        type=str,
-        default="data/processed/train",
-        help="Training dataset directory used for byte-hash overlap checks in cross_generator mode."
+        nargs="+",
+        default=None,
+        help="Training dataset folder(s) used for mandatory SHA-256 contamination verification (defaults to checkpoint manifest or data/train + data/processed/train)."
     )
     parser.add_argument(
         "--split-manifest",
         type=str,
         default=None,
-        help="Optional split_manifest.json used for byte-hash overlap checks in cross_generator mode."
+        help="Optional split_manifest.json used for mandatory SHA-256 contamination verification."
     )
     parser.add_argument(
         "--targets",
@@ -108,16 +108,16 @@ def parse_args() -> argparse.Namespace:
         help="Optional benchmark folder names under --benchmarks-dir for cross_generator mode."
     )
     parser.add_argument(
-        "--strict-leakage",
-        action="store_true",
-        default=False,
-        help="Fail immediately if any training file hash overlaps an evaluation target in cross_generator mode."
-    )
-    parser.add_argument(
         "--face-align",
         action="store_true",
         default=False,
-        help="Enable Haar face alignment during cross_generator evaluation."
+        help="Enable Haar face alignment during evaluation (disabled by default for deterministic full-frame / non-face eval)."
+    )
+    parser.add_argument(
+        "--image-size",
+        type=int,
+        default=None,
+        help="Evaluation input square resolution (auto-detected from checkpoint 'image_size' if omitted, else 380)."
     )
 
     return parser.parse_args()
@@ -234,20 +234,28 @@ def main() -> None:
         else:
             app_logger.warning(f"No checkpoint found at {ckpt_path}. Model will evaluate with initialized weights.")
 
-    # 1. Initialize master GUARD architecture (auto-detecting spatial-only ablation checkpoints)
+    # 1. Initialize master GUARD architecture (auto-detecting spatial-only & input image_size)
     use_frequency = not args.spatial_only
-    if ckpt_path.exists() and not args.spatial_only:
+    eval_image_size = int(args.image_size) if args.image_size is not None else 380
+    if ckpt_path.exists():
         raw_ckpt = torch.load(ckpt_path, map_location=device)
-        use_frequency = checkpoint_uses_frequency(raw_ckpt)
+        if not args.spatial_only:
+            use_frequency = checkpoint_uses_frequency(raw_ckpt)
+        if args.image_size is None and isinstance(raw_ckpt, dict) and raw_ckpt.get("image_size"):
+            eval_image_size = int(raw_ckpt["image_size"])
+    target_size = (eval_image_size, eval_image_size)
     app_logger.info(
-        f"Evaluating GUARD architecture in {'Dual-Stream (Spatial + FFT/DCT)' if use_frequency else 'Spatial-Only Ablation'} mode."
+        f"Evaluating GUARD architecture in {'Dual-Stream (Spatial + FFT/DCT)' if use_frequency else 'Spatial-Only'} "
+        f"mode at {eval_image_size}x{eval_image_size}."
     )
 
     model = GUARDModel(use_frequency=use_frequency)
     evaluator = GUARDEvaluator(
         model=model,
         checkpoint_path=ckpt_path if ckpt_path.exists() else None,
-        device=device
+        device=device,
+        train_dir=args.train_dir,
+        split_manifest_path=args.split_manifest,
     )
 
     out_path = Path(args.output_report)
@@ -266,8 +274,14 @@ def main() -> None:
 
     elif args.mode == "cross_generator":
         bench_path = Path(args.benchmarks_dir)
-        target_names = args.targets or ["Celeb-DF", "DFDC", "Unseen_Generator", "FaceForensics++"]
-        targets = {name: bench_path / name for name in target_names if (bench_path / name).exists()}
+        if args.targets:
+            targets = {name: bench_path / name for name in args.targets}
+        else:
+            targets = {
+                p.name: p
+                for p in sorted(bench_path.iterdir())
+                if p.is_dir() and (p / "real").is_dir() and (p / "fake").is_dir()
+            } if bench_path.is_dir() else {}
         results = evaluator.run_cross_generator_test(
             target_datasets=targets,
             in_dist_dir=args.data_dir,
@@ -276,7 +290,7 @@ def main() -> None:
             batch_size=args.batch_size,
             max_samples=args.max_samples,
             enable_face_align=args.face_align,
-            strict_leakage=args.strict_leakage,
+            target_size=target_size,
         )
         evaluator.save_report(results, out_path)
         print_cross_generator_results(results)
@@ -286,27 +300,37 @@ def main() -> None:
         if not data_path.exists():
             app_logger.warning(
                 f"Evaluation dataset directory not found at: {data_path}. "
-                f"Please populate images in 'data/processed/test/real' and 'data/processed/test/fake'."
+                f"Please populate images in 'real/' and 'fake/'."
             )
-            sys.exit(0)
+            sys.exit(1)
 
-        dataset = GUARDDataset(data_dir=data_path, mode="test", target_size=(380, 380))
+        dataset = GUARDDataset(
+            data_dir=data_path,
+            mode="val",
+            enable_face_align=args.face_align,
+            target_size=target_size,
+        )
         if len(dataset) == 0:
             app_logger.warning(f"No valid images discovered in: {data_path}")
-            sys.exit(0)
+            sys.exit(1)
 
         loader = create_dataloader(dataset, batch_size=args.batch_size, shuffle=False, num_workers=0)
-        results = evaluator.evaluate_dataloader(loader, dataset_name="In-Distribution-Test")
+        results = evaluator.evaluate_dataloader(loader, dataset_name=f"In-Distribution ({data_path})")
         evaluator.save_report(results, out_path)
+        print(
+            f"\n[EVAL SUMMARY] Dataset={data_path} | ImageSize={eval_image_size}px | Total N={results['total_samples']} "
+            f"(Real={results['real_count']}, Fake={results['fake_count']}) | "
+            f"Accuracy={results['accuracy']*100:.2f}% | AUC-ROC={results['auc_roc']:.4f} | "
+            f"TrainOverlap={results['train_overlap_total']}\n"
+        )
 
     elif args.mode == "cross_dataset":
         bench_path = Path(args.benchmarks_dir)
         benchmarks = {
-            "FaceForensics++": bench_path / "FaceForensics++",
-            "Celeb-DF": bench_path / "Celeb-DF",
-            "DFDC": bench_path / "DFDC",
-            "Unseen_Generator": bench_path / "Unseen_Generator",
-        }
+            p.name: p
+            for p in sorted(bench_path.iterdir())
+            if p.is_dir() and (p / "real").is_dir() and (p / "fake").is_dir()
+        } if bench_path.is_dir() else {}
         results = evaluator.run_cross_dataset_evaluation(benchmarks, batch_size=args.batch_size)
         evaluator.save_report(results, out_path)
 

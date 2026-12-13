@@ -218,8 +218,6 @@ def main():
             preset_options = [
                 "Select a sample...",
                 "Celeb-DF (Real Camera Photo)",
-                "FaceForensics++ (Real Video Frame)",
-                "Latent Diffusion (AI-Generated Photo)",
                 "DFDC (AI Face-Swap Deepfake)",
                 "AI Graphic Poster Sample",
             ]
@@ -236,8 +234,6 @@ def main():
         elif chosen_preset != "Select a sample...":
             preset_map = {
                 "Celeb-DF (Real Camera Photo)": "data/benchmarks/Celeb-DF/real/celebdf_real_0000.jpg",
-                "FaceForensics++ (Real Video Frame)": "data/benchmarks/FaceForensics++/real/ffpp_real_000.jpg",
-                "Latent Diffusion (AI-Generated Photo)": "data/benchmarks/Unseen_Generator/fake/unseen_gen_fake_000.jpg",
                 "DFDC (AI Face-Swap Deepfake)": "data/benchmarks/DFDC/fake/dfdc_fake_0000.jpg",
                 "AI Graphic Poster Sample": "data/benchmarks/ai_poster_sample.jpg",
             }

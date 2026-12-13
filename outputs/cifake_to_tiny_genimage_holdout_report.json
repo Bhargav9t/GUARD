@@ -1,0 +1,85 @@
+{
+    "in_distribution": {
+        "accuracy": 0.9774233003771278,
+        "precision": 0.9685553854007146,
+        "recall": 0.9859696528788193,
+        "f1_score": 0.9771849410310552,
+        "auc_roc": 0.9979558459779673,
+        "average_precision": 0.9979189378890259,
+        "eer": 0.021506599459571802,
+        "eer_threshold": 0.6920569539070129,
+        "true_negatives": 9692,
+        "false_positives": 308,
+        "false_negatives": 135,
+        "true_positives": 9487,
+        "dataset_name": "In-Distribution-Test",
+        "total_samples": 19622,
+        "real_count": 10000,
+        "fake_count": 9622,
+        "mean_prob_real": 0.042212046682834625,
+        "mean_prob_fake": 0.9785184860229492,
+        "score_separation": 0.9363064393401146,
+        "train_overlap_total": 0,
+        "is_disjoint_from_train": true,
+        "contamination_check": {
+            "hash_algorithm": "sha256",
+            "dataset_name": "In-Distribution-Test",
+            "eval_files_hashed": 19622,
+            "train_hashes_checked": 99080,
+            "train_source": "dir:data\\external\\cifake\\train",
+            "train_overlap_total": 0,
+            "is_disjoint_from_train": true
+        }
+    },
+    "cross_generator_targets": {
+        "tiny_genimage": {
+            "accuracy": 0.5525120027434842,
+            "precision": 0.7810236408501154,
+            "recall": 0.5606857142857142,
+            "f1_score": 0.6527625320160996,
+            "auc_roc": 0.56407853220904,
+            "average_precision": 0.8113154849770332,
+            "eer": 0.4539789783312089,
+            "eer_threshold": 0.5242294669151306,
+            "true_negatives": 3077,
+            "false_positives": 2751,
+            "false_negatives": 7688,
+            "true_positives": 9812,
+            "dataset_name": "tiny_genimage",
+            "total_samples": 23328,
+            "real_count": 5828,
+            "fake_count": 17500,
+            "mean_prob_real": 0.49997156858444214,
+            "mean_prob_fake": 0.570615828037262,
+            "score_separation": 0.07064425945281982,
+            "train_overlap_total": 0,
+            "is_disjoint_from_train": true,
+            "contamination_check": {
+                "hash_algorithm": "sha256",
+                "dataset_name": "tiny_genimage",
+                "eval_files_hashed": 23328,
+                "train_hashes_checked": 99080,
+                "train_source": "dir:data\\external\\cifake\\train",
+                "train_overlap_total": 0,
+                "is_disjoint_from_train": true
+            },
+            "acc_gap_vs_in_dist": 0.42491129763364355,
+            "auc_gap_vs_in_dist": 0.43387731376892724
+        }
+    },
+    "summary": {
+        "ablation_mode": "spatial_only",
+        "hash_algorithm": "sha256",
+        "train_source": "dir:data\\external\\cifake\\train",
+        "train_unique_hashes": 99080,
+        "in_dist_accuracy": 0.9774233003771278,
+        "in_dist_auc_roc": 0.9979558459779673,
+        "disjoint_targets_evaluated": [
+            "tiny_genimage"
+        ],
+        "mean_disjoint_cross_gen_accuracy": 0.5525120027434842,
+        "mean_disjoint_cross_gen_auc_roc": 0.56407853220904,
+        "mean_cross_gen_acc_gap": 0.42491129763364355,
+        "mean_cross_gen_auc_gap": 0.43387731376892724
+    }
+}

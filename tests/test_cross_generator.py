@@ -4,22 +4,25 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from unittest.mock import patch
+
 from PIL import Image
 
 from configs.config import GuardConfig, SpatialStreamConfig
+from src.data.dataset import GUARDDataset, create_dataloader
 from src.engine.evaluator import GUARDEvaluator
 from src.models.guard_model import GUARDModel
 
 
 class CrossGeneratorEvaluationTests(unittest.TestCase):
-    """Tests cross-generator benchmark evaluation, MD5 overlap detection, and strict leakage guard."""
+    """Tests mandatory pre-evaluation SHA-256 contamination detection across evaluation modes."""
 
     @staticmethod
     def _write_img(path: Path, color: tuple) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         Image.new("RGB", (64, 64), color).save(path, format="PNG")
 
-    def test_cross_generator_disjoint_and_strict_leakage(self):
+    def test_cross_generator_disjoint_and_unskippable_contamination(self):
         cfg = GuardConfig()
         cfg.spatial = SpatialStreamConfig(pretrained=False)
         model = GUARDModel(config=cfg, use_frequency=True)
@@ -45,10 +48,10 @@ class CrossGeneratorEvaluationTests(unittest.TestCase):
                 in_dist_dir=in_dist_dir,
                 train_dir=train_dir,
                 batch_size=4,
-                strict_leakage=True,
             )
 
             self.assertEqual(report["summary"]["ablation_mode"], "dual_stream")
+            self.assertEqual(report["summary"]["hash_algorithm"], "sha256")
             self.assertEqual(report["summary"]["disjoint_targets_evaluated"], ["Unseen_Diffusion"])
             target_metrics = report["cross_generator_targets"]["Unseen_Diffusion"]
             self.assertTrue(target_metrics["is_disjoint_from_train"])
@@ -56,30 +59,54 @@ class CrossGeneratorEvaluationTests(unittest.TestCase):
             self.assertIn("score_separation", target_metrics)
             self.assertIn("auc_gap_vs_in_dist", target_metrics)
 
-            # Copy one training image into leaked_gen and confirm strict_leakage raises AssertionError
+            # Copy one training image into leaked_gen and confirm every evaluation path aborts before inference
             self._write_img(leaked_gen / "real" / "lk_r_0.png", (70, 80, 90))
             (leaked_gen / "fake").mkdir(parents=True, exist_ok=True)
             shutil.copy2(train_dir / "fake" / "tr_f_0.png", leaked_gen / "fake" / "lk_f_0.png")
 
-            non_strict = evaluator.run_cross_generator_test(
-                target_datasets={"Unseen_Diffusion": disjoint_gen, "Leaked_Gen": leaked_gen},
-                in_dist_dir=in_dist_dir,
-                train_dir=train_dir,
-                batch_size=4,
-                strict_leakage=False,
-            )
-            self.assertFalse(non_strict["cross_generator_targets"]["Leaked_Gen"]["is_disjoint_from_train"])
-            self.assertEqual(non_strict["cross_generator_targets"]["Leaked_Gen"]["train_overlap_fake"], 1)
-            self.assertEqual(non_strict["summary"]["disjoint_targets_evaluated"], ["Unseen_Diffusion"])
-
-            with self.assertRaises(AssertionError):
+            # Trying to bypass with strict_leakage=False must be rejected immediately
+            with self.assertRaises(ValueError):
                 evaluator.run_cross_generator_test(
-                    target_datasets={"Leaked_Gen": leaked_gen},
+                    target_datasets={"Unseen_Diffusion": disjoint_gen, "Leaked_Gen": leaked_gen},
                     in_dist_dir=in_dist_dir,
                     train_dir=train_dir,
                     batch_size=4,
-                    strict_leakage=True,
+                    strict_leakage=False,
                 )
+
+            # Contamination check must run BEFORE model.forward and abort even when 1st target is clean
+            with patch.object(model, "forward", side_effect=AssertionError("Model inference must not run!")) as mock_fwd:
+                with self.assertRaises(AssertionError) as ctx:
+                    evaluator.run_cross_generator_test(
+                        target_datasets={"Unseen_Diffusion": disjoint_gen, "Leaked_Gen": leaked_gen},
+                        in_dist_dir=in_dist_dir,
+                        train_dir=train_dir,
+                        batch_size=4,
+                    )
+                self.assertIn("CONTAMINATION DETECTED", str(ctx.exception))
+                mock_fwd.assert_not_called()
+
+            # Direct evaluate_dataloader and run_cross_dataset_evaluation paths must also fail before inference
+            scoped_eval = GUARDEvaluator(model=model, config=cfg, train_dir=train_dir)
+            leaked_ds = GUARDDataset(data_dir=leaked_gen, mode="val", enable_face_align=False, target_size=(64, 64))
+            leaked_loader = create_dataloader(leaked_ds, batch_size=4, shuffle=False, num_workers=0)
+            with patch.object(model, "forward", side_effect=AssertionError("Model inference must not run!")):
+                with self.assertRaises(AssertionError) as ctx_dl:
+                    scoped_eval.evaluate_dataloader(leaked_loader, dataset_name="Leaked-Direct")
+                self.assertIn("CONTAMINATION DETECTED", str(ctx_dl.exception))
+
+                with self.assertRaises(AssertionError) as ctx_cd:
+                    scoped_eval.run_cross_dataset_evaluation({"Leaked": leaked_gen}, batch_size=4)
+                self.assertIn("CONTAMINATION DETECTED", str(ctx_cd.exception))
+
+            # Missing/empty training reference must never silently pass
+            empty_train = root / "empty_train"
+            (empty_train / "real").mkdir(parents=True)
+            (empty_train / "fake").mkdir(parents=True)
+            no_ref_eval = GUARDEvaluator(model=model, config=cfg, train_dir=empty_train)
+            with self.assertRaises(AssertionError) as ctx_empty:
+                no_ref_eval.evaluate_dataloader(leaked_loader, dataset_name="Missing-Train-Ref")
+            self.assertIn("0 training-set image hashes", str(ctx_empty.exception))
 
             # Verify split_manifest_path hash detection works equivalently
             manifest_path = root / "manifest.json"
@@ -87,14 +114,14 @@ class CrossGeneratorEvaluationTests(unittest.TestCase):
                 json.dumps({"train": [{"path": str(train_dir / "fake" / "tr_f_0.png"), "label": 1}]}),
                 encoding="utf-8",
             )
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(AssertionError) as ctx_manifest:
                 evaluator.run_cross_generator_test(
                     target_datasets={"Leaked_Gen": leaked_gen},
                     in_dist_dir=None,
                     split_manifest_path=manifest_path,
                     batch_size=4,
-                    strict_leakage=True,
                 )
+            self.assertIn("CONTAMINATION DETECTED", str(ctx_manifest.exception))
 
 
 if __name__ == "__main__":

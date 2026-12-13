@@ -1,0 +1,42 @@
+============================================================
+ GUARD COMPUTE ENVIRONMENT SUMMARY
+============================================================
+ PyTorch Version    : 2.14.0+cu130
+ Target Device Type : CUDA
+ Device Hardware    : NVIDIA GeForce RTX 3050 6GB Laptop GPU
+ Total VRAM Capacity: 6.0 GB
+ CUDA Compute Cap.  : 8.6
+============================================================
+[*] CIFAKE Trainer | PID=18672 | Mode=spatial (spatial_only) | ImageSize=(128, 128) | BatchSize=64 | Epochs=12 | Seed=42 | AMP=True
+[+] Discovered 50000 Real and 50000 Fake images in data\external\cifake\train.
+[*] Source-Video Group Split Verification:
+    - Total Dataset       : 100000 frames (50000 Real, 50000 Fake) across 100000 source video IDs (0 multi-frame groups, max 1 frames/video)
+    - Train Split         : 80000 frames (40000 Real, 40000 Fake) across 80000 source video IDs
+    - Validation Split    : 20000 frames (10000 Real, 10000 Fake) across 20000 source video IDs
+    - Overlap Check       : 0 shared source video IDs, 0 shared file paths
+[WARNING] DEGENERATE GROUP SPLIT: max_frames_per_video=1 (100000 unique IDs across 100000 images, 0 multi-frame groups). Every image became its own video ID, so grouping did nothing (this is still a per-image split). Supply a metadata.csv mapping each image to its source video or organize frames into per-video folders; if working intentionally with standalone still images, pass --allow-singleton-split (allow_singleton_groups=True).
+[ASSERTION PASSED (SINGLETON MODE)] 0 overlapping video IDs or file paths across per-image split.
+[*] Split Fingerprint (SHA-256): 1fc21ba166ed4fa4 | Policy: per_image_by_design
+[+] Split manifest written: checkpoints\cifake_spatial_128_split_manifest.json
+[+] Run config written    : checkpoints\cifake_spatial_128_config.json
+[+] Training log path     : checkpoints\cifake_spatial_128_train.log
+[*] Spatial backbone UNFROZEN (end-to-end training).
+[*] Trainable params: 23,195,209 / 23,195,209 total
+[*] Starting 12-epoch CIFAKE training...
+
+  Epoch 01/12 | Train Loss: 0.4764 | Train Acc: 76.29% | Val Loss: 0.2262 | Val Acc: 91.11% | LR: 1.00e-04 | Time: 389.6s [BEST]
+  Epoch 02/12 | Train Loss: 0.3257 | Train Acc: 85.69% | Val Loss: 0.1364 | Val Acc: 94.97% | LR: 1.00e-04 | Time: 352.2s [BEST]
+  Epoch 03/12 | Train Loss: 0.2580 | Train Acc: 89.07% | Val Loss: 0.1179 | Val Acc: 95.71% | LR: 9.76e-05 | Time: 322.4s [BEST]
+  Epoch 04/12 | Train Loss: 0.2230 | Train Acc: 90.70% | Val Loss: 0.0920 | Val Acc: 96.66% | LR: 9.05e-05 | Time: 337.8s [BEST]
+  Epoch 05/12 | Train Loss: 0.1947 | Train Acc: 92.04% | Val Loss: 0.0875 | Val Acc: 96.80% | LR: 7.94e-05 | Time: 305.9s [BEST]
+  Epoch 06/12 | Train Loss: 0.1747 | Train Acc: 92.92% | Val Loss: 0.0754 | Val Acc: 97.24% | LR: 6.55e-05 | Time: 305.8s [BEST]
+  Epoch 07/12 | Train Loss: 0.1597 | Train Acc: 93.53% | Val Loss: 0.0686 | Val Acc: 97.45% | LR: 5.00e-05 | Time: 302.0s [BEST]
+  Epoch 08/12 | Train Loss: 0.1494 | Train Acc: 94.02% | Val Loss: 0.0731 | Val Acc: 97.30% | LR: 3.45e-05 | Time: 300.7s
+  Epoch 09/12 | Train Loss: 0.1414 | Train Acc: 94.32% | Val Loss: 0.0785 | Val Acc: 97.20% | LR: 2.06e-05 | Time: 309.4s
+  Epoch 10/12 | Train Loss: 0.1362 | Train Acc: 94.57% | Val Loss: 0.0639 | Val Acc: 97.73% | LR: 9.55e-06 | Time: 338.4s [BEST]
+  Epoch 11/12 | Train Loss: 0.1305 | Train Acc: 94.82% | Val Loss: 0.0653 | Val Acc: 97.70% | LR: 2.45e-06 | Time: 314.1s
+  Epoch 12/12 | Train Loss: 0.1287 | Train Acc: 94.92% | Val Loss: 0.0667 | Val Acc: 97.56% | LR: 0.00e+00 | Time: 299.3s
+
+[SUCCESS] CIFAKE training finished in 64.66 min.
+[+] Best Val Acc: 97.73% | Best Val Loss: 0.0639
+[+] Checkpoint: C:\Users\Bhargav\Documents\projects\GUARD-PBL\checkpoints\cifake_spatial_128.pth

@@ -240,20 +240,32 @@ def grouped_train_val_split(
     val_split: float = 0.20,
     seed: int = 42,
     metadata_map: Optional[Dict[str, str]] = None,
+    per_image: bool = False,
 ) -> Tuple[List[SampleRecord], List[SampleRecord]]:
     """
     Groups real and fake frames by source video ID and performs a deterministic
     stratified group-level split so all frames of a video stay on one side only.
+    When `per_image=True` (for independent still-image datasets such as CIFAKE),
+    assigns each image its class-relative path without cross-class stem collisions
+    or fabricated group IDs.
     """
     if not (0.0 < val_split < 1.0):
         raise ValueError(f"val_split must be strictly between 0 and 1, got {val_split}.")
 
     all_records: List[SampleRecord] = []
     for p in sorted(real_images):
-        vid = extract_source_video_id(p, real_root, metadata_map=metadata_map)
+        vid = (
+            f"{real_root.name}/{p.relative_to(real_root).as_posix()}"
+            if per_image
+            else extract_source_video_id(p, real_root, metadata_map=metadata_map)
+        )
         all_records.append(SampleRecord(path=p, label=0, video_id=vid))
     for p in sorted(fake_images):
-        vid = extract_source_video_id(p, fake_root, metadata_map=metadata_map)
+        vid = (
+            f"{fake_root.name}/{p.relative_to(fake_root).as_posix()}"
+            if per_image
+            else extract_source_video_id(p, fake_root, metadata_map=metadata_map)
+        )
         all_records.append(SampleRecord(path=p, label=1, video_id=vid))
 
     groups: Dict[str, List[SampleRecord]] = defaultdict(list)
@@ -302,10 +314,12 @@ def grouped_train_val_split(
 def verify_and_report_group_split(
     train_records: Sequence[SampleRecord],
     val_records: Sequence[SampleRecord],
+    allow_singleton_groups: bool = False,
 ) -> SplitReport:
     """
     Prints detailed sample and source-video counts for train and validation splits,
-    and aborts immediately with AssertionError if any source video ID overlaps.
+    and aborts immediately with AssertionError if any source video ID overlaps or if
+    the split degenerates into per-image singletons (unless allow_singleton_groups=True).
     """
     all_records = list(train_records) + list(val_records)
     group_sizes: Dict[str, int] = defaultdict(int)
@@ -383,7 +397,23 @@ def verify_and_report_group_split(
 
     assert len(report.shared_video_ids) == 0
     assert len(report.shared_paths) == 0
-    print("[ASSERTION PASSED] Zero source-video leakage: no video ID appears in both train and validation splits.")
+
+    if report.max_frames_per_video <= 1 or report.multi_frame_videos == 0:
+        msg = (
+            f"DEGENERATE GROUP SPLIT: max_frames_per_video={report.max_frames_per_video} "
+            f"({report.total_video_ids} unique IDs across {report.total_samples} images, "
+            f"{report.multi_frame_videos} multi-frame groups). Every image became its own video ID, "
+            "so grouping did nothing (this is still a per-image split). Supply a metadata.csv mapping each "
+            "image to its source video or organize frames into per-video folders; if working intentionally "
+            "with standalone still images, pass --allow-singleton-split (allow_singleton_groups=True)."
+        )
+        if not allow_singleton_groups:
+            print(f"[ASSERTION FAILED] {msg}")
+            raise AssertionError(msg)
+        print(f"[WARNING] {msg}")
+        print("[ASSERTION PASSED (SINGLETON MODE)] 0 overlapping video IDs or file paths across per-image split.")
+    else:
+        print("[ASSERTION PASSED] Zero source-video leakage: no video ID appears in both train and validation splits.")
 
     return report
 

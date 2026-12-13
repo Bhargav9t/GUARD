@@ -91,20 +91,36 @@ def parse_args() -> argparse.Namespace:
         help="Path to training data folder containing 'real' and 'fake' subdirectories."
     )
 
-    # Total training epochs (10 epochs recommended for fast calibration)
+    # Total training epochs (defaults to TrainingConfig.epochs when configured)
     parser.add_argument(
         "--epochs",
         type=int,
-        default=10,
-        help="Total number of calibration training epochs."
+        default=default_config.training.epochs,
+        help="Total number of training epochs."
     )
 
     # Batch size per gradient optimization step
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=8,
+        default=default_config.training.batch_size,
         help="Batch size per training iteration."
+    )
+
+    # DataLoader worker threads
+    parser.add_argument(
+        "--num-workers",
+        type=int,
+        default=0,
+        help="PyTorch DataLoader worker processes for image decoding/augmentation."
+    )
+
+    # Mixed precision toggle (defaults to TrainingConfig.mixed_precision when CUDA is available)
+    parser.add_argument(
+        "--no-amp",
+        action="store_true",
+        default=False,
+        help="Disable CUDA automatic mixed precision (FP16 AMP)."
     )
 
     # AdamW initial learning rate
@@ -209,6 +225,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         default=False,
         help="Perform source-video group splitting and leakage assertions, print counts, and exit without training."
+    )
+    parser.add_argument(
+        "--allow-singleton-split",
+        action="store_true",
+        default=False,
+        help="Explicitly allow splits with max_frames_per_video <= 1 (standalone still images without video groups)."
     )
 
     # Per-run log and config output overrides
@@ -323,13 +345,25 @@ def validate_or_bootstrap_dataset(
     real_dir.mkdir(parents=True, exist_ok=True)
     fake_dir.mkdir(parents=True, exist_ok=True)
 
+    def _scan_sorted_images(root_dir: Path) -> List[Path]:
+        discovered: List[Path] = []
+        stack: List[str] = [str(root_dir)]
+        while stack:
+            current = stack.pop()
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        _, ext = os.path.splitext(entry.name)
+                        if ext.lower() in valid_extensions:
+                            discovered.append(Path(entry.path))
+        discovered.sort()
+        return discovered
+
     # Discover existing valid image files in deterministic order
-    real_images = sorted(
-        p for p in real_dir.rglob("*") if p.is_file() and p.suffix.lower() in valid_extensions
-    )
-    fake_images = sorted(
-        p for p in fake_dir.rglob("*") if p.is_file() and p.suffix.lower() in valid_extensions
-    )
+    real_images = _scan_sorted_images(real_dir)
+    fake_images = _scan_sorted_images(fake_dir)
 
     # Auto-bootstrap if folders have insufficient images
     bootstrap_needed = (len(real_images) < 5) or (len(fake_images) < 5)
@@ -379,6 +413,8 @@ def train_one_epoch(
     device: torch.device,
     epoch: int,
     total_epochs: int,
+    use_amp: bool = False,
+    scaler: Optional[torch.amp.GradScaler] = None,
 ) -> Tuple[float, float]:
     """
     Executes a single forward-backward optimization epoch over the training loader.
@@ -391,6 +427,8 @@ def train_one_epoch(
         device (torch.device): Active hardware compute device.
         epoch (int): Current epoch index.
         total_epochs (int): Total training epochs.
+        use_amp (bool): Enable CUDA FP16 automatic mixed precision.
+        scaler (Optional[torch.amp.GradScaler]): Gradient scaler for AMP.
 
     Returns:
         Tuple[float, float]: Training loss and training accuracy percentage.
@@ -414,28 +452,30 @@ def train_one_epoch(
         # Reset gradients
         optimizer.zero_grad()
 
-        # Dual-stream forward pass
-        outputs = model(images)
-        logits = outputs["logits"]
+        # Dual-stream forward pass (with optional CUDA FP16 AMP)
+        with torch.amp.autocast("cuda", enabled=use_amp):
+            outputs = model(images)
+            logits = outputs["logits"]
+            loss = criterion(logits, labels)
 
-        # Calculate loss
-        loss = criterion(logits, labels)
-
-        # Backpropagation
-        loss.backward()
-
-        # Gradient clipping to prevent gradient explosions
-        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-
-        # Update weights
-        optimizer.step()
+        # Backpropagation & gradient clipping
+        if scaler is not None and use_amp:
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=default_config.training.max_grad_norm)
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=default_config.training.max_grad_norm)
+            optimizer.step()
 
         # Accumulate metrics
         batch_size = images.size(0)
         running_loss += loss.item() * batch_size
 
         # Binary accuracy calculation
-        probabilities = torch.sigmoid(logits)
+        probabilities = torch.sigmoid(logits.float())
         predictions = (probabilities >= 0.50).float()
         correct_predictions += (predictions == labels).sum().item()
         total_samples += batch_size
@@ -457,6 +497,7 @@ def evaluate_validation(
     device: torch.device,
     epoch: int,
     total_epochs: int,
+    use_amp: bool = False,
 ) -> Tuple[float, float]:
     """
     Evaluates model performance on the held-out validation split.
@@ -468,6 +509,7 @@ def evaluate_validation(
         device (torch.device): Compute device.
         epoch (int): Current epoch number.
         total_epochs (int): Total epochs.
+        use_amp (bool): Enable CUDA FP16 automatic mixed precision.
 
     Returns:
         Tuple[float, float]: Validation loss and validation accuracy percentage.
@@ -487,15 +529,15 @@ def evaluate_validation(
         images = batch["image"].to(device, non_blocking=True)
         labels = batch["label"].to(device, non_blocking=True)
 
-        outputs = model(images)
-        logits = outputs["logits"]
-
-        loss = criterion(logits, labels)
+        with torch.amp.autocast("cuda", enabled=use_amp):
+            outputs = model(images)
+            logits = outputs["logits"]
+            loss = criterion(logits, labels)
 
         batch_size = images.size(0)
         running_loss += loss.item() * batch_size
 
-        probabilities = torch.sigmoid(logits)
+        probabilities = torch.sigmoid(logits.float())
         predictions = (probabilities >= 0.50).float()
         correct_predictions += (predictions == labels).sum().item()
         total_samples += batch_size
@@ -506,12 +548,8 @@ def evaluate_validation(
 
 
 def _default_log_path(output_file: Path) -> Path:
-    cwd = Path.cwd().resolve()
-    try:
-        output_file.resolve().relative_to(cwd)
-        return cwd / "logs" / f"{output_file.stem}_train.log"
-    except ValueError:
-        return output_file.with_name(f"{output_file.stem}_train.log")
+    """Writes training log directly beside the saved checkpoint by default."""
+    return output_file.with_name(f"{output_file.stem}_train.log")
 
 
 @contextmanager
@@ -547,6 +585,7 @@ def _write_run_config(
     log_file: Path,
     split_fingerprint: str,
     ablation_mode: str,
+    use_amp: bool,
 ) -> Path:
     config_path.parent.mkdir(parents=True, exist_ok=True)
     cfg_dict = dataclasses.asdict(default_config)
@@ -569,6 +608,7 @@ def _write_run_config(
         "run_stem": output_file.stem,
         "ablation_mode": ablation_mode,
         "use_frequency": not bool(args.spatial_only),
+        "mixed_precision_active": use_amp,
         "split_fingerprint_sha256": split_fingerprint,
         "artifacts": {
             "checkpoint": str(output_file),
@@ -621,6 +661,7 @@ def main() -> None:
 
         metadata_path = Path(args.metadata_csv) if args.metadata_csv else None
         metadata_map = load_video_metadata_map(data_dir=data_path, metadata_csv=metadata_path)
+        per_image_mode = bool(args.allow_singleton_split and not metadata_map)
 
         train_records, val_records = grouped_train_val_split(
             real_images=real_images,
@@ -630,10 +671,15 @@ def main() -> None:
             val_split=args.val_split,
             seed=args.seed,
             metadata_map=metadata_map,
+            per_image=per_image_mode,
         )
 
     # 6. Assert zero source-video leakage and print detailed split counts (abort if violated)
-    split_report = verify_and_report_group_split(train_records, val_records)
+    split_report = verify_and_report_group_split(
+        train_records,
+        val_records,
+        allow_singleton_groups=bool(args.allow_singleton_split),
+    )
     if split_report.shared_video_ids:
         raise AssertionError(
             f"Fatal: source video ID(s) leaked across train and val: {split_report.shared_video_ids}"
@@ -651,6 +697,7 @@ def main() -> None:
         print("[*] --verify-split-only active: exiting cleanly after split verification.")
         return
 
+    use_amp = (not args.no_amp) and default_config.training.mixed_precision and (device.type == "cuda")
     output_file = Path(args.output_path)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     log_file = Path(args.log_file) if args.log_file else _default_log_path(output_file)
@@ -674,6 +721,16 @@ def main() -> None:
                 "use_frequency": use_frequency,
                 "spatial_only": bool(args.spatial_only),
                 "epochs": int(args.epochs),
+                "grouping_policy": (
+                    "per_image_by_design"
+                    if (bool(args.allow_singleton_split) and split_report.multi_frame_videos == 0)
+                    else "source_video_group"
+                ),
+                "grouping_rationale": (
+                    "Independent still-image dataset (non-video); per-image grouping used intentionally without fabricated video IDs."
+                    if (bool(args.allow_singleton_split) and split_report.multi_frame_videos == 0)
+                    else "All frames sharing a source video_id are constrained to a single split."
+                ),
             },
         )
         print(f"[+] Split manifest written to disk: {manifest_file}")
@@ -685,6 +742,7 @@ def main() -> None:
             log_file=log_file,
             split_fingerprint=split_fingerprint,
             ablation_mode=ablation_mode,
+            use_amp=use_amp,
         )
         print(f"[+] Run config written to disk: {config_out}")
 
@@ -714,25 +772,29 @@ def main() -> None:
 
         # 8. Create DataLoaders with deterministic generator and worker seeding
         batch_size = min(args.batch_size, len(train_dataset))
+        num_workers = max(0, int(args.num_workers))
         loader_generator = create_torch_generator(args.seed)
         train_loader = DataLoader(
             dataset=train_dataset,
             batch_size=batch_size,
             shuffle=True,
-            num_workers=0,
+            num_workers=num_workers,
             pin_memory=torch.cuda.is_available(),
             drop_last=False,
             worker_init_fn=seed_worker,
             generator=loader_generator,
+            persistent_workers=(num_workers > 0),
         )
 
         val_loader = DataLoader(
             dataset=val_dataset,
             batch_size=min(args.batch_size, len(val_dataset)),
             shuffle=False,
-            num_workers=0,
+            num_workers=num_workers,
             pin_memory=torch.cuda.is_available(),
-            drop_last=False
+            drop_last=False,
+            worker_init_fn=seed_worker,
+            persistent_workers=(num_workers > 0),
         )
 
         # 9. Re-anchor deterministic seeds immediately before model initialization & training
@@ -754,7 +816,9 @@ def main() -> None:
 
         model.to(device)
 
-        # 10. Loss Function and Optimizer
+        # 10. Loss Function, Optimizer, and Mixed Precision Scaler
+        use_amp = (not args.no_amp) and default_config.training.mixed_precision and (device.type == "cuda")
+        scaler = torch.amp.GradScaler("cuda", enabled=use_amp) if device.type == "cuda" else None
         criterion = nn.BCEWithLogitsLoss()
         trainable_params = [p for p in model.parameters() if p.requires_grad]
         optimizer = torch.optim.AdamW(
@@ -762,11 +826,14 @@ def main() -> None:
             lr=args.lr,
             weight_decay=args.weight_decay
         )
-        print(f"[*] Trainable parameters: {sum(p.numel() for p in trainable_params):,} / {sum(p.numel() for p in model.parameters()):,} total.")
+        print(
+            f"[*] Trainable parameters: {sum(p.numel() for p in trainable_params):,} / "
+            f"{sum(p.numel() for p in model.parameters()):,} total | Mixed Precision (AMP): {use_amp}"
+        )
 
         # 11. Learning Rate Scheduler with Warmup + Cosine Annealing
-        # Warmup for first 2 epochs, then cosine decay down to 1e-6
-        warmup_epochs = 2
+        # Warmup for configured warmup epochs, then cosine decay down to min_lr
+        warmup_epochs = default_config.training.warmup_epochs
         def lr_lambda(epoch_idx: int) -> float:
             if epoch_idx < warmup_epochs:
                 return float(epoch_idx + 1) / float(warmup_epochs)
@@ -776,7 +843,7 @@ def main() -> None:
         scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lr_lambda)
 
         # 12. Run Finite Calibration Training Loop
-        print(f"\n[*] Starting {args.epochs}-epoch calibration training loop (Batch Size: {batch_size})...\n")
+        print(f"\n[*] Starting {args.epochs}-epoch training loop (Batch Size: {batch_size}, AMP: {use_amp})...\n")
 
         best_val_loss = float("inf")
         best_val_acc = 0.0
@@ -791,7 +858,9 @@ def main() -> None:
                 optimizer=optimizer,
                 device=device,
                 epoch=epoch,
-                total_epochs=args.epochs
+                total_epochs=args.epochs,
+                use_amp=use_amp,
+                scaler=scaler,
             )
 
             # Validation pass
@@ -801,7 +870,8 @@ def main() -> None:
                 criterion=criterion,
                 device=device,
                 epoch=epoch,
-                total_epochs=args.epochs
+                total_epochs=args.epochs,
+                use_amp=use_amp,
             )
 
             # Update learning rate schedule
