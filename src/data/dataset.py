@@ -14,6 +14,7 @@ from torch.utils.data import Dataset, DataLoader
 from src.preprocessing.face_aligner import FaceAligner
 from src.data.augmentations import AugmentationPipeline
 from src.utils.logger import app_logger
+from src.utils.seed import create_torch_generator, seed_worker
 
 
 class GUARDDataset(Dataset):
@@ -30,6 +31,7 @@ class GUARDDataset(Dataset):
         mode: str = "train",
         enable_face_align: bool = True,
         target_size: Tuple[int, int] = (380, 380),
+        seed: Optional[int] = None,
     ):
         """
         Parameters:
@@ -40,11 +42,13 @@ class GUARDDataset(Dataset):
             mode (str): 'train' for stochastic degradations, 'val' or 'test' for deterministic.
             enable_face_align (bool): Whether to pass inputs through FaceAligner.
             target_size (Tuple[int, int]): Dimensions (H, W) for network input.
+            seed (Optional[int]): Optional RNG seed passed to the augmentation pipeline.
         """
         super().__init__()
         self.mode = mode.lower()
         self.enable_face_align = enable_face_align
         self.target_size = target_size
+        self.seed = seed
 
         # 1. Initialize sample list
         if samples is not None:
@@ -61,7 +65,11 @@ class GUARDDataset(Dataset):
             self.aligner = None
 
         # 3. Instantiate Augmentation Pipeline
-        self.augmentation = AugmentationPipeline(mode=self.mode, target_size=self.target_size)
+        self.augmentation = AugmentationPipeline(
+            mode=self.mode,
+            target_size=self.target_size,
+            seed=self.seed,
+        )
 
         app_logger.info(
             f"GUARDDataset initialized: Mode={self.mode}, TotalSamples={len(self.samples)}, "
@@ -150,7 +158,8 @@ def create_dataloader(
     batch_size: int = 16,
     shuffle: Optional[bool] = None,
     num_workers: int = 4,
-    pin_memory: bool = True
+    pin_memory: bool = True,
+    seed: Optional[int] = None,
 ) -> DataLoader:
     """
     Factory creating high-throughput PyTorch DataLoader.
@@ -161,6 +170,7 @@ def create_dataloader(
         shuffle (Optional[bool]): Whether to randomize order. Defaults to True for train, False for val/test.
         num_workers (int): Background subprocess worker count for data fetching.
         pin_memory (bool): If True, pins host memory for accelerated CUDA transfers.
+        seed (Optional[int]): Optional RNG seed for deterministic sampler shuffling and worker init.
 
     Returns:
         DataLoader: PyTorch DataLoader instance.
@@ -169,6 +179,9 @@ def create_dataloader(
     if shuffle is None:
         shuffle = (dataset.mode == "train")
 
+    generator = create_torch_generator(seed) if seed is not None else None
+    worker_init = seed_worker if (seed is not None and num_workers > 0) else None
+
     return DataLoader(
         dataset=dataset,
         batch_size=batch_size,
@@ -176,4 +189,6 @@ def create_dataloader(
         num_workers=num_workers,
         pin_memory=pin_memory and torch.cuda.is_available(),
         drop_last=(dataset.mode == "train"),
+        worker_init_fn=worker_init,
+        generator=generator,
     )

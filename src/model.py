@@ -8,6 +8,7 @@
 from src.models.guard_model import (
     GUARDModel,
     load_guard_checkpoint,
+    checkpoint_uses_frequency,
 )
 from src.models.spatial_stream import SpatialStream
 from src.models.frequency_stream import FrequencyStream, FourierTransform2D

@@ -8,10 +8,11 @@
 #   3. Robustness Degradation Sweeps (Quantization JPEG 90-30, Optical Blurs, Downsampling).
 # ==============================================================================
 
+import hashlib
+import json
 import os
 from pathlib import Path
-from typing import Optional, Dict, Any, List, Union
-import json
+from typing import Any, Dict, List, Optional, Set, Union
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -116,12 +117,20 @@ class GUARDEvaluator:
         metrics = evaluate_predictions(y_true, y_scores)
         metrics["dataset_name"] = dataset_name
         metrics["total_samples"] = len(y_true)
+        real_mask = y_true == 0
+        fake_mask = y_true == 1
+        mean_real = float(np.mean(y_scores[real_mask])) if np.any(real_mask) else 0.0
+        mean_fake = float(np.mean(y_scores[fake_mask])) if np.any(fake_mask) else 0.0
+        metrics["mean_prob_real"] = mean_real
+        metrics["mean_prob_fake"] = mean_fake
+        metrics["score_separation"] = mean_fake - mean_real
 
         app_logger.info(
             f"[{dataset_name}] Accuracy: {metrics['accuracy'] * 100:.2f}% | "
             f"AUC-ROC: {metrics['auc_roc']:.4f} | "
             f"EER: {metrics['eer'] * 100:.2f}% | "
-            f"F1: {metrics['f1_score']:.4f}"
+            f"F1: {metrics['f1_score']:.4f} | "
+            f"MeanP(Real/Fake): {mean_real:.3f}/{mean_fake:.3f}"
         )
 
         return metrics
@@ -390,6 +399,168 @@ class GUARDEvaluator:
         app_logger.info("=" * 70)
 
         return report
+
+    @staticmethod
+    def _collect_image_md5s(paths: List[Union[str, Path]]) -> Set[str]:
+        hashes: Set[str] = set()
+        for raw in paths:
+            p = Path(raw)
+            if p.is_file():
+                hashes.add(hashlib.md5(p.read_bytes()).hexdigest())
+        return hashes
+
+    @staticmethod
+    def _collect_dir_md5s(data_dir: Path) -> Dict[str, Set[str]]:
+        valid_ext = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+        result: Dict[str, Set[str]] = {"real": set(), "fake": set(), "all": set()}
+        for cls in ("real", "fake"):
+            sub = data_dir / cls
+            if not sub.is_dir():
+                continue
+            for p in sub.rglob("*"):
+                if p.is_file() and p.suffix.lower() in valid_ext:
+                    digest = hashlib.md5(p.read_bytes()).hexdigest()
+                    result[cls].add(digest)
+                    result["all"].add(digest)
+        return result
+
+    def run_cross_generator_test(
+        self,
+        target_datasets: Dict[str, Union[str, Path]],
+        in_dist_dir: Optional[Union[str, Path]] = "data/processed/test",
+        train_dir: Optional[Union[str, Path]] = "data/processed/train",
+        split_manifest_path: Optional[Union[str, Path]] = None,
+        batch_size: int = 16,
+        max_samples: Optional[int] = None,
+        enable_face_align: bool = False,
+        strict_leakage: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Evaluates cross-generator generalization on unseen generator/dataset targets
+        while verifying byte-hash disjointness from the training set.
+        """
+        train_real_hashes: Set[str] = set()
+        train_fake_hashes: Set[str] = set()
+        train_source_label = "unspecified"
+
+        if split_manifest_path is not None:
+            manifest_file = Path(split_manifest_path)
+            manifest_payload = json.loads(manifest_file.read_text(encoding="utf-8"))
+            train_entries = manifest_payload.get("train", [])
+            train_real_hashes = self._collect_image_md5s(
+                [e["path"] for e in train_entries if int(e.get("label", -1)) == 0]
+            )
+            train_fake_hashes = self._collect_image_md5s(
+                [e["path"] for e in train_entries if int(e.get("label", -1)) == 1]
+            )
+            train_source_label = str(manifest_file)
+        elif train_dir is not None and Path(train_dir).exists():
+            train_path = Path(train_dir)
+            dir_hashes = self._collect_dir_md5s(train_path)
+            train_real_hashes = dir_hashes["real"]
+            train_fake_hashes = dir_hashes["fake"]
+            train_source_label = str(train_path)
+
+        train_all_hashes = train_real_hashes | train_fake_hashes
+
+        def _evaluate_split(split_name: str, folder: Path) -> Dict[str, Any]:
+            ds = GUARDDataset(
+                data_dir=folder,
+                mode="val",
+                target_size=(380, 380),
+                enable_face_align=enable_face_align,
+            )
+            ds.samples.sort(key=lambda item: (item[1], item[0]))
+            if max_samples is not None and len(ds.samples) > max_samples:
+                half = max_samples // 2
+                reals = [s for s in ds.samples if s[1] == 0][:half]
+                fakes = [s for s in ds.samples if s[1] == 1][:half]
+                ds.samples = reals + fakes
+
+            real_paths = [p for p, lbl in ds.samples if lbl == 0]
+            fake_paths = [p for p, lbl in ds.samples if lbl == 1]
+            eval_real_hashes = self._collect_image_md5s(real_paths)
+            eval_fake_hashes = self._collect_image_md5s(fake_paths)
+
+            overlap_real = len(eval_real_hashes & train_all_hashes)
+            overlap_fake = len(eval_fake_hashes & train_all_hashes)
+            overlap_total = overlap_real + overlap_fake
+            is_disjoint = overlap_total == 0
+
+            loader = create_dataloader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
+            metrics = self.evaluate_dataloader(loader, dataset_name=split_name)
+            metrics["real_count"] = len(real_paths)
+            metrics["fake_count"] = len(fake_paths)
+            metrics["train_overlap_real"] = overlap_real
+            metrics["train_overlap_fake"] = overlap_fake
+            metrics["train_overlap_total"] = overlap_total
+            metrics["is_disjoint_from_train"] = is_disjoint
+            return metrics
+
+        in_dist_metrics: Optional[Dict[str, Any]] = None
+        if in_dist_dir is not None and Path(in_dist_dir).exists():
+            in_dist_metrics = _evaluate_split("In-Distribution-Test", Path(in_dist_dir))
+            if strict_leakage and not in_dist_metrics["is_disjoint_from_train"]:
+                raise AssertionError(
+                    f"In-distribution test overlaps with training set ({in_dist_metrics['train_overlap_total']} files)."
+                )
+
+        unseen_results: Dict[str, Dict[str, Any]] = {}
+        disjoint_aucs: List[float] = []
+        disjoint_accs: List[float] = []
+        disjoint_names: List[str] = []
+
+        for target_name, raw_folder in target_datasets.items():
+            folder = Path(raw_folder)
+            if not folder.exists():
+                app_logger.warning(f"Cross-generator target missing, skipping: {folder}")
+                continue
+            metrics = _evaluate_split(target_name, folder)
+            if in_dist_metrics is not None:
+                metrics["acc_gap_vs_in_dist"] = in_dist_metrics["accuracy"] - metrics["accuracy"]
+                metrics["auc_gap_vs_in_dist"] = in_dist_metrics["auc_roc"] - metrics["auc_roc"]
+
+            if strict_leakage and not metrics["is_disjoint_from_train"]:
+                raise AssertionError(
+                    f"Cross-generator target '{target_name}' overlaps training set "
+                    f"({metrics['train_overlap_total']} matching file hashes)."
+                )
+
+            unseen_results[target_name] = metrics
+            if metrics["is_disjoint_from_train"]:
+                disjoint_names.append(target_name)
+                disjoint_accs.append(metrics["accuracy"])
+                disjoint_aucs.append(metrics["auc_roc"])
+
+        mean_disjoint_acc = float(np.mean(disjoint_accs)) if disjoint_accs else 0.0
+        mean_disjoint_auc = float(np.mean(disjoint_aucs)) if disjoint_aucs else 0.0
+
+        summary: Dict[str, Any] = {
+            "ablation_mode": "dual_stream" if getattr(self.model, "use_frequency", True) else "spatial_only",
+            "train_source": train_source_label,
+            "train_unique_hashes": len(train_all_hashes),
+            "in_dist_accuracy": in_dist_metrics["accuracy"] if in_dist_metrics else None,
+            "in_dist_auc_roc": in_dist_metrics["auc_roc"] if in_dist_metrics else None,
+            "disjoint_targets_evaluated": disjoint_names,
+            "mean_disjoint_cross_gen_accuracy": mean_disjoint_acc,
+            "mean_disjoint_cross_gen_auc_roc": mean_disjoint_auc,
+            "mean_cross_gen_acc_gap": (
+                (in_dist_metrics["accuracy"] - mean_disjoint_acc)
+                if (in_dist_metrics is not None and disjoint_names)
+                else None
+            ),
+            "mean_cross_gen_auc_gap": (
+                (in_dist_metrics["auc_roc"] - mean_disjoint_auc)
+                if (in_dist_metrics is not None and disjoint_names)
+                else None
+            ),
+        }
+
+        return {
+            "in_distribution": in_dist_metrics,
+            "cross_generator_targets": unseen_results,
+            "summary": summary,
+        }
 
     def save_report(
         self,

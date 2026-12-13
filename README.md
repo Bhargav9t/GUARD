@@ -4,7 +4,9 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-GUARD is an end-to-end multi-modal deepfake and AI-generated image detection framework. By fusing spatial pixel-level forensics with frequency-domain spectral analysis through adaptive gated attention, GUARD delivers high generalization accuracy across GANs, Diffusion models, and varied social media degradations.
+GUARD is a multimodal deepfake and AI-generated image/video forensic research prototype. It pairs a spatial EfficientNet-B4 stream with a 2D FFT/DCT frequency residual stream via dynamic gated attention fusion, alongside an optional multi-backbone hybrid inference dashboard and video temporal flicker pipeline.
+
+> **Current Benchmark Reality**: The repository's initial 2-epoch `checkpoints/guard_best.pth` weights (`100` real + `100` fake samples) do **not** yet generalize reliably across unseen generators (`0.2064`–`0.7652` AUC-ROC across full cross-generator tests; see [Measured Benchmark & Cross-Generator Results](#-measured-benchmark-evaluation-results) and [WEIGHTS_AND_BENCHMARK_RESULTS.md](WEIGHTS_AND_BENCHMARK_RESULTS.md)).
 
 > 📚 **Technical & Mathematical Documentation**:
 > - [**WEIGHTS_AND_BENCHMARK_RESULTS.md**](WEIGHTS_AND_BENCHMARK_RESULTS.md): Detailed registry of all checkpoint weights, parameter counts, download links, and full empirical benchmark evaluation tables.
@@ -191,11 +193,24 @@ Evaluated on FaceForensics++, Celeb-DF, DFDC, and Unseen Diffusion Generators:
 | **Compound (JPEG Q=50 + 0.70x Resize)** | 67.50% | 0.7700 | 22.50% | 0.5185 |
 | **Average Degraded Aggregate** | **65.36%** | -- | -- | -- |
 
-### Condition 3: Unseen Generator Architecture & Generalization Gap
+### Condition 3: Unseen Generator Architecture & Generalization Gap (`outputs/evaluation_report.json`, $N=40$)
 | Generator Architecture | Accuracy | AUC-ROC | EER | F1-Score |
 | :--- | :---: | :---: | :---: | :---: |
-| **Unseen Diffusion Generator** | 42.50% | 0.2750 | 60.00% | 0.0000 |
+| **Unseen Generator** | 42.50% | 0.2750 | 60.00% | 0.0000 |
 | **Visible Generalization Gap** | **+13.13%** | -- | -- | -- |
+
+### Full-Split Cross-Generator Audit (`outputs/cross_generator_report.json`)
+Reproducible full-sample evaluation (`python evaluate.py --mode cross_generator --checkpoint checkpoints/guard_best.pth`) verifying MD5 disjointness against `data/processed/train` (`1,400` files):
+
+| Benchmark Dataset | $N$ | Accuracy | AUC-ROC | EER | F1-Score | Mean $P(\text{Real}/\text{Fake})$ | Caveat / Provenance |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **In-Distribution Test** (`data/processed/test`) | 160 | 48.12% | 0.5143 | 51.83% | 0.4908 | `0.513 / 0.517` | Full split vs `N=40` subset above |
+| **Celeb-DF** | 100 | 71.00% | 0.7652 | 32.00% | 0.6947 | `0.484 / 0.509` | 0 MD5 overlap with `data/train` |
+| **DFDC** | 100 | 44.00% | 0.4544 | 49.00% | 0.2632 | `0.487 / 0.482` | 0 MD5 overlap; inverted scores |
+| **Unseen_Generator** | 100 | 25.00% | 0.2064 | 74.00% | 0.2105 | `0.525 / 0.473` | Procedural `380×380` fake vs `600×600` `data/train/real` |
+| **FaceForensics++ folder** | 100 | 45.00% | 0.4336 | 50.00% | 0.5378 | `0.534 / 0.521` | Matches `data/train/` MD5 pool (not external FF++) |
+
+> **Honest Assessment**: Across the full cross-generator protocol, the current 2-epoch checkpoint collapses on unseen generators (`0.4649` mean AUC across all 4 targets; `0.6098` mean AUC across disjoint `Celeb-DF` + `DFDC`) and exhibits near-random confidence separation on `In-Distribution Test` (`0.5143` AUC). Full GPU training and Dual-Stream vs. `--spatial-only` ablations are required before making generalization claims.
 
 ---
 

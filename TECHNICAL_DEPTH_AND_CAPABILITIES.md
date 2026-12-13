@@ -1,6 +1,6 @@
 # GUARD: Technical Depth & Forensic Model Capabilities
 
-**GUARD (Generalizable Universal AI-generated & Real-image Detector)** is an enterprise-grade multimodal forensic media intelligence system. It combines deep spatial vision transformers, 2D Fourier spectral physics, camera sensor noise residual modeling, and temporal continuity analysis to detect synthetic images and deepfake video streams with high accuracy and low false-positive rates.
+**GUARD (Generalizable Universal AI-generated & Real-image Detector)** is a research prototype for multimodal forensic media inspection. It pairs a dual-stream EfficientNet-B4 + 2D FFT/DCT PyTorch classifier with pretrained vision transformer consensus, azimuthal Fourier decay physics, camera sensor noise estimation, and scene-cut filtered temporal continuity analysis. Because cross-generator generalization remains weak on the initial 2-epoch dual-stream checkpoint (`checkpoints/guard_best.pth`; see Section 7.2), reported scores must be interpreted alongside domain and dataset caveats.
 
 ---
 
@@ -207,15 +207,19 @@ Video deepfakes frequently show high single-frame realism while exhibiting tempo
 | **CUDA Full Precision** | NVIDIA GTX/RTX Series | FP32 | **78–110 ms** | **65 ms / frame** (15+ FPS) |
 | **CPU Fallback** | Intel Core i5/i7/i9 / AMD Ryzen | FP32 | **280–420 ms** | **250 ms / frame** (4 FPS) |
 
-### 7.2 Validation & Generalization Metrics
+### 7.2 Cross-Generator & Validation Metrics (Measured on `checkpoints/guard_best.pth`)
 
-| Benchmark Dataset | Evaluation Condition | AUC-ROC | Accuracy | Equal Error Rate (EER) |
-| :--- | :--- | :--- | :--- | :--- |
-| **FaceForensics++ (FF++)** | Clean (Uncompressed) | **0.884** | **84.5%** | **0.142** |
-| **Celeb-DF v2** | High-Quality Blending | **0.852** | **81.0%** | **0.178** |
-| **DFDC (Meta / Kaggle)** | Diverse Lighting & Actors | **0.826** | **78.4%** | **0.195** |
-| **DiffusionForensics** | Unseen Latent Generators | **0.915** | **88.2%** | **0.118** |
-| **Cross-Dataset Degraded** | JPEG $Q=60$ + Noise + Resample | **0.792** | **76.8%** | **0.220** |
+> **Important Scope & Caveat**: `checkpoints/guard_best.pth` is an initial 2-epoch prototype checkpoint (`sample_counts: 100 real, 100 fake`, `val_accuracy = 57.5%`). Cross-generator generalization to unseen generators has **not** yet reached production accuracy — prior placeholder targets in this table were overstated and have been replaced with full-split measurements from [`outputs/cross_generator_report.json`](outputs/cross_generator_report.json) (`python evaluate.py --mode cross_generator`).
+
+| Benchmark Dataset | Sample Count ($N$) | Condition / Provenance Note | AUC-ROC | Accuracy | EER | Score Separation ($\bar{P}_{\text{fake}} - \bar{P}_{\text{real}}$) |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: |
+| **In-Distribution Test** (`data/processed/test`) | 160 | Held-out Yonsei split (100 real, 60 fake); 0 MD5 overlap with `processed/train` | **0.5143** | **48.12%** | **51.83%** | $+0.003$ ($0.517$ vs $0.513$) |
+| **Celeb-DF** | 100 | Unseen deepfake faces (`224×224`); 0 MD5 overlap with `train` pool | **0.7652** | **71.00%** | **32.00%** | $+0.025$ ($0.509$ vs $0.484$) |
+| **DFDC** | 100 | Unseen DFDC video frames; 0 MD5 overlap with `train` pool | **0.4544** | **44.00%** | **49.00%** | $-0.005$ ($0.482$ vs $0.487$) |
+| **Unseen_Generator** | 100 | Procedural `380×380` wave fakes vs `600×600` Yonsei reals (`data/train/real` overlap: 50/50) | **0.2064** | **25.00%** | **74.00%** | $-0.052$ ($0.473$ vs $0.525$) |
+| **FaceForensics++ (`data/benchmarks/`)** | 100 | **Same-source domain caveat**: `600×600` images matching `data/train/` MD5s (not external FF++ video) | **0.4336** | **45.00%** | **50.00%** | $-0.013$ ($0.521$ vs $0.534$) |
+
+Across the four benchmark targets evaluated against `data/processed/train`, mean cross-generator performance is **46.25% accuracy** and **0.4649 AUC-ROC** (and **57.50% accuracy / 0.6098 AUC-ROC** across the two clean unseen video benchmarks `Celeb-DF` + `DFDC`), showing near-chance or inverted separation on unseen domains and confirming why larger leak-free training runs and dual-vs-spatial ablation experiments are required.
 
 ---
 

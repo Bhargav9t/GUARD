@@ -74,6 +74,12 @@ class DualStreamDetector(BaseDetector):
         confidence = float(pred["confidence"])
         predicted_label = "AI-Generated" if is_ai else "Real / Human"
 
+        model_label = (
+            "GUARD-DualStream-Phase2 (EfficientNet-B4 + 2D FFT)"
+            if getattr(self.model, "use_frequency", True)
+            else "GUARD-SpatialOnly-Ablation (EfficientNet-B4)"
+        )
+
         return DetectionResult(
             is_ai=is_ai,
             ai_probability=ai_prob,
@@ -86,11 +92,12 @@ class DualStreamDetector(BaseDetector):
             },
             device=str(self._device),
             dtype="float32",
-            model_name="GUARD-DualStream-Phase2 (EfficientNet-B4 + 2D FFT)",
+            model_name=model_label,
             inference_time_ms=latency_ms,
             metadata={
                 "spatial_gating": pred["spatial_gating_ratio"],
                 "frequency_gating": pred["frequency_gating_ratio"],
+                "use_frequency": getattr(self.model, "use_frequency", True),
                 "checkpoint": self._checkpoint_path,
             },
         )

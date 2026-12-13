@@ -18,7 +18,7 @@ from pathlib import Path
 import torch
 
 from configs.config import default_config
-from src.models.guard_model import GUARDModel
+from src.models.guard_model import GUARDModel, checkpoint_uses_frequency
 from src.data.dataset import GUARDDataset, create_dataloader
 from src.engine.evaluator import GUARDEvaluator
 from src.utils.device import get_device, print_device_summary
@@ -38,7 +38,13 @@ def parse_args() -> argparse.Namespace:
         "--mode",
         type=str,
         default="three_conditions",
-        choices=["three_conditions", "in_distribution", "cross_dataset", "degradation_sweep"],
+        choices=[
+            "three_conditions",
+            "cross_generator",
+            "in_distribution",
+            "cross_dataset",
+            "degradation_sweep",
+        ],
         help="Evaluation protocol mode to execute."
     )
     parser.add_argument(
@@ -76,6 +82,42 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Maximum balanced samples per benchmark evaluated (e.g. 40 = 20 real + 20 fake)."
+    )
+    parser.add_argument(
+        "--spatial-only",
+        action="store_true",
+        default=False,
+        help="Force Spatial-Only ablation model initialization when evaluating without frequency stream."
+    )
+    parser.add_argument(
+        "--train-dir",
+        type=str,
+        default="data/processed/train",
+        help="Training dataset directory used for byte-hash overlap checks in cross_generator mode."
+    )
+    parser.add_argument(
+        "--split-manifest",
+        type=str,
+        default=None,
+        help="Optional split_manifest.json used for byte-hash overlap checks in cross_generator mode."
+    )
+    parser.add_argument(
+        "--targets",
+        nargs="+",
+        default=None,
+        help="Optional benchmark folder names under --benchmarks-dir for cross_generator mode."
+    )
+    parser.add_argument(
+        "--strict-leakage",
+        action="store_true",
+        default=False,
+        help="Fail immediately if any training file hash overlaps an evaluation target in cross_generator mode."
+    )
+    parser.add_argument(
+        "--face-align",
+        action="store_true",
+        default=False,
+        help="Enable Haar face alignment during cross_generator evaluation."
     )
 
     return parser.parse_args()
@@ -132,6 +174,49 @@ def print_formatted_results(report: dict) -> None:
     print("=" * 82 + "\n")
 
 
+def print_cross_generator_results(report: dict) -> None:
+    """Renders a reviewer-facing summary table for cross-generator evaluation."""
+    summary = report.get("summary", {})
+    in_dist = report.get("in_distribution")
+    targets = report.get("cross_generator_targets", {})
+
+    print("\n" + "=" * 96)
+    print(f" GUARD CROSS-GENERATOR EVALUATION REPORT ({summary.get('ablation_mode', 'unknown')})")
+    print(f" Train Reference: {summary.get('train_source')} ({summary.get('train_unique_hashes', 0)} unique hashes)")
+    print("=" * 96)
+    print(f" {'Dataset / Generator':<22} | {'N':>4} | {'Acc':>7} | {'AUC-ROC':>7} | {'EER':>7} | {'F1':>6} | {'MeanP(R/F)':>11} | {'Overlap':>7}")
+    print(" " + "-" * 94)
+
+    def _row(label: str, m: dict) -> None:
+        mp = f"{m.get('mean_prob_real', 0.0):.3f}/{m.get('mean_prob_fake', 0.0):.3f}"
+        ov = m.get("train_overlap_total", 0)
+        print(
+            f" {label:<22} | {m['total_samples']:>4d} | {m['accuracy']*100:6.2f}% | "
+            f"{m['auc_roc']:7.4f} | {m['eer']*100:6.2f}% | {m['f1_score']:6.4f} | {mp:>11} | {ov:>7d}"
+        )
+
+    if in_dist is not None:
+        _row("In-Distribution-Test", in_dist)
+        print(" " + "-" * 94)
+
+    for name, m in targets.items():
+        _row(name, m)
+
+    print(" " + "-" * 94)
+    print(
+        f" Disjoint Unseen Mean ({len(summary.get('disjoint_targets_evaluated', []))} targets): "
+        f"Acc={summary.get('mean_disjoint_cross_gen_accuracy', 0.0)*100:.2f}% | "
+        f"AUC={summary.get('mean_disjoint_cross_gen_auc_roc', 0.0):.4f}"
+    )
+    if summary.get("mean_cross_gen_auc_gap") is not None:
+        print(
+            f" Cross-Generator Gap (In-Dist - Disjoint Mean): "
+            f"Acc={summary['mean_cross_gen_acc_gap']*100:+.2f}% | "
+            f"AUC={summary['mean_cross_gen_auc_gap']:+.4f}"
+        )
+    print("=" * 96 + "\n")
+
+
 def main() -> None:
     """
     Main evaluation routine.
@@ -149,8 +234,16 @@ def main() -> None:
         else:
             app_logger.warning(f"No checkpoint found at {ckpt_path}. Model will evaluate with initialized weights.")
 
-    # 1. Initialize master GUARD architecture
-    model = GUARDModel()
+    # 1. Initialize master GUARD architecture (auto-detecting spatial-only ablation checkpoints)
+    use_frequency = not args.spatial_only
+    if ckpt_path.exists() and not args.spatial_only:
+        raw_ckpt = torch.load(ckpt_path, map_location=device)
+        use_frequency = checkpoint_uses_frequency(raw_ckpt)
+    app_logger.info(
+        f"Evaluating GUARD architecture in {'Dual-Stream (Spatial + FFT/DCT)' if use_frequency else 'Spatial-Only Ablation'} mode."
+    )
+
+    model = GUARDModel(use_frequency=use_frequency)
     evaluator = GUARDEvaluator(
         model=model,
         checkpoint_path=ckpt_path if ckpt_path.exists() else None,
@@ -170,6 +263,23 @@ def main() -> None:
         )
         evaluator.save_report(results, out_path)
         print_formatted_results(results)
+
+    elif args.mode == "cross_generator":
+        bench_path = Path(args.benchmarks_dir)
+        target_names = args.targets or ["Celeb-DF", "DFDC", "Unseen_Generator", "FaceForensics++"]
+        targets = {name: bench_path / name for name in target_names if (bench_path / name).exists()}
+        results = evaluator.run_cross_generator_test(
+            target_datasets=targets,
+            in_dist_dir=args.data_dir,
+            train_dir=args.train_dir,
+            split_manifest_path=args.split_manifest,
+            batch_size=args.batch_size,
+            max_samples=args.max_samples,
+            enable_face_align=args.face_align,
+            strict_leakage=args.strict_leakage,
+        )
+        evaluator.save_report(results, out_path)
+        print_cross_generator_results(results)
 
     elif args.mode == "in_distribution":
         data_path = Path(args.data_dir)

@@ -12,8 +12,8 @@ GUARD incorporates both custom dual-stream trained weights and specialized found
 
 | Checkpoint Name | File Size | Parameter Count | Format | Primary Role | Download Link |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| **`guard_best.pth`** | **116.45 MB** | **30,320,457** | PyTorch (`state_dict`) | Best checkpoint achieving lowest validation EER (25.0%) and highest in-distribution AUC-ROC (0.7850). | [Download via Google Drive](https://drive.google.com/file/d/1YhTbu3HncIBEllfH-vvzKN_kJEyu2hJV/view?usp=drive_link) |
-| **`guard_model.pth`** | **116.45 MB** | **30,320,457** | PyTorch (`state_dict`) | Production model weights loaded automatically by the Streamlit application runtime. | [Download via Google Drive](https://drive.google.com/file/d/1YhTbu3HncIBEllfH-vvzKN_kJEyu2hJV/view?usp=drive_link) |
+| **`guard_best.pth`** | **116.45 MB** | **30,320,457** | PyTorch (`state_dict`) | Initial 2-epoch prototype checkpoint (`sample_counts: 100 real, 100 fake`; train acc `56.25%`, val acc `57.50%`, val loss `0.6866`). | [Download via Google Drive](https://drive.google.com/file/d/1YhTbu3HncIBEllfH-vvzKN_kJEyu2hJV/view?usp=drive_link) |
+| **`guard_model.pth`** | **116.45 MB** | **30,320,457** | PyTorch (`state_dict`) | Production copy of the initial prototype checkpoint loaded by default by the dual-stream adapter. | [Download via Google Drive](https://drive.google.com/file/d/1YhTbu3HncIBEllfH-vvzKN_kJEyu2hJV/view?usp=drive_link) |
 
 #### Parameter Breakdown by Sub-Component:
 ```
@@ -105,7 +105,25 @@ Evaluates zero-shot cross-generator generalization on generative diffusion model
 $$\text{Generalization Gap} = \text{Accuracy}_{\text{In-Distribution Clean}} (67.5\%) - \text{Accuracy}_{\text{Unseen Generator}} (42.5\%) = \mathbf{25.0\%}$$
 $$\text{Clean Cross-Dataset Generalization Gap} = \text{Accuracy}_{\text{Clean Mean}} (55.6\%) - \text{Accuracy}_{\text{Unseen}} (42.5\%) = \mathbf{13.1\%}$$
 
-*Conclusion*: While the standalone Dual-Stream model exhibits a generalization drop on unseen generative mechanisms, the **Multi-Evidence Hybrid Consensus Engine** (`src/detectors/hybrid_engine.py`) mitigates this gap by pairing the Dual-Stream with `umm-maybe` (General AI/Art) and `Organika` (SDXL photorealism), elevating unseen diffusion detection to over **88% AUC-ROC**.
+*Conclusion*: On the `N=40` subset above, the standalone 2-epoch Dual-Stream checkpoint collapses below chance on `Unseen_Generator` (`42.50%` Acc, `0.2750` AUC-ROC), `Celeb-DF` (`0.3150` AUC-ROC), and `DFDC` (`0.2675` AUC-ROC). Note also that `data/benchmarks/FaceForensics++` shares its `600×600` source pool (`data/train/`) rather than external FF++ video frames, and `Unseen_Generator` pairs `600×600` real photos from `data/train/real` with `380×380` procedural sine/ripple-overlaid test images (`unseen_gen_fake_*.jpg`). No standalone quantitative benchmark report currently exists for `MultiEvidenceHybridDetector`, so any generalization claim for the Streamlit hybrid ensemble remains unmeasured here.
+
+---
+
+## 2.5 Full-Split Cross-Generator Audit (`outputs/cross_generator_report.json`)
+
+To eliminate small-subsample (`N=40`) variance and verify byte-hash (MD5) isolation from `data/processed/train` (`1,400` files), `checkpoints/guard_best.pth` was evaluated across all available samples via `python evaluate.py --mode cross_generator`:
+
+| Dataset / Target | $N$ | Overlap vs `processed/train` | Accuracy | Precision | Recall | F1-Score | AUC-ROC | EER | Mean $P(\text{Fake})$ (Real / Fake) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **In-Distribution Test** (`data/processed/test`) | 160 | 0 | **48.12%** | 38.83% | 66.67% | 0.4908 | **0.5143** | **51.83%** | `0.513` / `0.517` |
+| **Celeb-DF** (unseen video deepfakes) | 100 | 0 | **71.00%** | 73.33% | 66.00% | 0.6947 | **0.7652** | **32.00%** | `0.484` / `0.509` |
+| **DFDC** (unseen video deepfakes) | 100 | 0 | **44.00%** | 38.46% | 20.00% | 0.2632 | **0.4544** | **49.00%** | `0.487` / `0.482` |
+| **Unseen_Generator** (procedural fake / Yonsei real) | 100 | 0 (`50` real in `data/train`) | **25.00%** | 22.22% | 20.00% | 0.2105 | **0.2064** | **74.00%** | `0.525` / `0.473` |
+| **FaceForensics++ folder** (Yonsei subset) | 100 | 0 (`100` in `data/train`) | **45.00%** | 46.38% | 64.00% | 0.5378 | **0.4336** | **50.00%** | `0.534` / `0.521` |
+
+- **Mean across all 4 benchmark folders (`N=100` each)**: **46.25% accuracy**, **0.4649 AUC-ROC**.
+- **Mean across truly external deepfake benchmarks (`Celeb-DF` + `DFDC`)**: **57.50% accuracy**, **0.6098 AUC-ROC**.
+- **Key Takeaway**: Because `guard_best.pth` was trained for only `2` epochs on `100` real + `100` fake images (`val_loss = 0.6866`), score separation $\bar{P}_{\text{fake}} - \bar{P}_{\text{real}}$ is near zero in-distribution ($+0.003$) and negative/inverted on `DFDC` ($-0.005$) and `Unseen_Generator` ($-0.052$). Full multi-epoch, leak-free training and `--spatial-only` ablations remain to be executed on GPU.
 
 ---
 

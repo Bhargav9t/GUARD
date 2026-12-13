@@ -23,7 +23,8 @@ from src.utils.logger import app_logger
 
 def get_training_augmentations(
     config: Optional[AugmentationConfig] = None,
-    target_size: Tuple[int, int] = (380, 380)
+    target_size: Tuple[int, int] = (380, 380),
+    seed: Optional[int] = None,
 ) -> A.Compose:
     """
     Constructs the stochastic training data augmentation pipeline using Albumentations.
@@ -98,7 +99,10 @@ def get_training_augmentations(
         A.Resize(height=target_h, width=target_w, interpolation=cv2.INTER_CUBIC),
     ]
 
-    return A.Compose(transforms_list)
+    try:
+        return A.Compose(transforms_list, seed=seed)
+    except TypeError:
+        return A.Compose(transforms_list)
 
 
 def get_validation_augmentations(
@@ -183,20 +187,27 @@ class AugmentationPipeline:
         self,
         mode: str = "train",
         config: Optional[AugmentationConfig] = None,
-        target_size: Tuple[int, int] = (380, 380)
+        target_size: Tuple[int, int] = (380, 380),
+        seed: Optional[int] = None,
     ):
         """
         Parameters:
             mode (str): 'train' for stochastic degradations, 'val' or 'test' for deterministic.
             config (Optional[AugmentationConfig]): Config dataclass.
             target_size (Tuple[int, int]): Output dimensions (H, W).
+            seed (Optional[int]): Optional RNG seed for deterministic Albumentations 2.x transforms.
         """
         self.mode = mode.lower()
         self.target_size = target_size
         self.config = config or default_config.augmentation
+        self.seed = seed
 
         if self.mode == "train":
-            self.transform = get_training_augmentations(self.config, target_size=self.target_size)
+            self.transform = get_training_augmentations(
+                self.config,
+                target_size=self.target_size,
+                seed=self.seed,
+            )
         else:
             self.transform = get_validation_augmentations(target_size=self.target_size)
 

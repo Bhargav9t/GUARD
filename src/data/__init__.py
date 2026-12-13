@@ -11,6 +11,18 @@ from src.data.augmentations import (
     AugmentationPipeline,
 )
 from src.data.dataset import GUARDDataset, create_dataloader
+from src.data.split import (
+    SampleRecord,
+    SplitReport,
+    compute_split_fingerprint,
+    extract_source_video_id,
+    grouped_train_val_split,
+    load_split_manifest,
+    load_video_metadata_map,
+    manifest_path_for_checkpoint,
+    verify_and_report_group_split,
+    write_split_manifest,
+)
 
 __all__ = [
     "get_training_augmentations",
@@ -19,4 +31,14 @@ __all__ = [
     "AugmentationPipeline",
     "GUARDDataset",
     "create_dataloader",
+    "SampleRecord",
+    "SplitReport",
+    "compute_split_fingerprint",
+    "extract_source_video_id",
+    "grouped_train_val_split",
+    "load_split_manifest",
+    "load_video_metadata_map",
+    "manifest_path_for_checkpoint",
+    "verify_and_report_group_split",
+    "write_split_manifest",
 ]

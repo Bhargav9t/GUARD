@@ -29,7 +29,7 @@ from configs.config import GuardConfig, default_config
 try:
     # Use relative imports when loaded as part of the src.models package
     from .spatial_stream import SpatialStream
-    from .frequency_stream import FrequencyStream
+    from .frequency_stream import FrequencyStream, FourierTransform2D
     from .fusion import FusionLayer, GatedFusion
     from .classification_head import ClassificationHead
     from ..utils.device import get_device
@@ -37,7 +37,7 @@ try:
 except (ImportError, ValueError):
     # Fallback for direct standalone execution
     from src.models.spatial_stream import SpatialStream
-    from src.models.frequency_stream import FrequencyStream
+    from src.models.frequency_stream import FrequencyStream, FourierTransform2D
     from src.models.fusion import FusionLayer, GatedFusion
     from src.models.classification_head import ClassificationHead
     from src.utils.device import get_device
@@ -50,41 +50,57 @@ class GUARDModel(nn.Module):
     Dual-branch spatial-frequency neural architecture with adaptive gated fusion.
     """
 
-    def __init__(self, config: Optional[GuardConfig] = None):
+    def __init__(self, config: Optional[GuardConfig] = None, use_frequency: bool = True):
         """
         Initializes all sub-modules of the GUARD architecture.
 
         Parameters:
             config (Optional[GuardConfig]): Master configuration object.
                 If None, uses default_config.
+            use_frequency (bool): Whether to enable the 2D FFT/DCT frequency stream and
+                multi-modal fusion. Setting False enables the Spatial-Only ablation mode.
         """
         # Call base nn.Module initialization
         super().__init__()
 
         # Assign configuration dataclass or default singleton
         self.config = config or default_config
+        self.use_frequency = bool(use_frequency)
 
         # 1. Instantiate RGB Spatial Stream (EfficientNet-B4 backbone)
         self.spatial_stream = SpatialStream(self.config.spatial)
 
-        # 2. Instantiate Frequency Stream (2D FFT + Lightweight Residual CNN)
-        self.frequency_stream = FrequencyStream(self.config.frequency)
-
-        # 3. Instantiate Adaptive Fusion Layer (Gated Attention or Cross-Attention)
-        self.fusion = FusionLayer(
-            config=self.config.fusion,
-            spatial_dim=self.spatial_stream.out_features,
-            frequency_dim=self.frequency_stream.out_features,
-        )
+        # 2-3. Frequency stream + fusion (dual-stream) OR direct spatial projection (ablation)
+        hidden_dim = self.config.fusion.hidden_dim
+        if self.use_frequency:
+            self.frequency_stream = FrequencyStream(self.config.frequency)
+            self.fusion = FusionLayer(
+                config=self.config.fusion,
+                spatial_dim=self.spatial_stream.out_features,
+                frequency_dim=self.frequency_stream.out_features,
+            )
+            self.spatial_proj = None
+            head_in_features = self.fusion.out_features
+        else:
+            self.frequency_stream = None
+            self.fusion = None
+            self.spatial_proj = nn.Sequential(
+                nn.Linear(self.spatial_stream.out_features, hidden_dim),
+                nn.LayerNorm(hidden_dim),
+                nn.GELU(),
+                nn.Dropout(p=self.config.fusion.dropout_rate),
+            )
+            head_in_features = hidden_dim
 
         # 4. Instantiate Binary Classification Head
         self.head = ClassificationHead(
-            in_features=self.fusion.out_features,
+            in_features=head_in_features,
             config=self.config.head,
         )
 
         # Log successful initialization
-        app_logger.info("GUARDModel end-to-end architecture assembled successfully.")
+        mode_desc = "dual-stream" if self.use_frequency else "spatial-only ablation"
+        app_logger.info(f"GUARDModel assembled successfully ({mode_desc}).")
 
     def forward(
         self,
@@ -110,11 +126,19 @@ class GUARDModel(nn.Module):
         # Step 1: Spatial Stream RGB feature extraction via EfficientNet-B4
         f_spatial = self.spatial_stream(x, apply_norm=apply_norm)
 
-        # Step 2: Frequency Stream 2D FFT & spectral feature extraction
-        f_frequency = self.frequency_stream(x)
-
-        # Step 3: Adaptive Gated Multi-Modal Fusion
-        f_fused, gate_weights = self.fusion(f_spatial, f_frequency)
+        # Step 2-3: Dual-stream fusion OR Spatial-only projection
+        if self.use_frequency and self.frequency_stream is not None and self.fusion is not None:
+            f_frequency = self.frequency_stream(x)
+            f_fused, gate_weights = self.fusion(f_spatial, f_frequency)
+        else:
+            f_fused = self.spatial_proj(f_spatial)
+            f_frequency = torch.zeros(
+                x.size(0),
+                self.config.frequency.feature_dim,
+                device=f_spatial.device,
+                dtype=f_spatial.dtype,
+            )
+            gate_weights = torch.ones_like(f_fused)
 
         # Step 4: Binary Classification Head
         logits = self.head(f_fused)
@@ -165,25 +189,25 @@ class GUARDModel(nn.Module):
         # Extract features independently from spatial backbone
         f_spatial = self.spatial_stream(x, apply_norm=apply_norm)
 
-        # Extract features independently from frequency backbone
-        f_frequency = self.frequency_stream(x)
+        if self.use_frequency and self.frequency_stream is not None and self.fusion is not None:
+            f_frequency = self.frequency_stream(x)
+            out_spatial = self.fusion.forward_spatial_stream(f_spatial)
+            spatial_logit_tensor = self.head(out_spatial)
+            out_frequency = self.fusion.forward_frequency_stream(f_frequency)
+            frequency_logit_tensor = self.head(out_frequency)
+            frequency_logit = float(frequency_logit_tensor[0, 0].item())
+            frequency_prob = float(torch.sigmoid(frequency_logit_tensor)[0, 0].item())
+            frequency_conf = frequency_prob if frequency_prob >= 0.5 else (1.0 - frequency_prob)
+        else:
+            out_spatial = self.spatial_proj(f_spatial)
+            spatial_logit_tensor = self.head(out_spatial)
+            frequency_logit = 0.0
+            frequency_prob = 0.5
+            frequency_conf = 0.5
 
-        # Evaluate spatial features through fusion projection into classification space
-        out_spatial = self.fusion.forward_spatial_stream(f_spatial)
-        spatial_logit_tensor = self.head(out_spatial)
-
-        # Evaluate frequency features through fusion projection into classification space
-        out_frequency = self.fusion.forward_frequency_stream(f_frequency)
-        frequency_logit_tensor = self.head(out_frequency)
-
-        # Compute continuous probabilities via sigmoid
         spatial_logit = float(spatial_logit_tensor[0, 0].item())
         spatial_prob = float(torch.sigmoid(spatial_logit_tensor)[0, 0].item())
         spatial_conf = spatial_prob if spatial_prob >= 0.5 else (1.0 - spatial_prob)
-
-        frequency_logit = float(frequency_logit_tensor[0, 0].item())
-        frequency_prob = float(torch.sigmoid(frequency_logit_tensor)[0, 0].item())
-        frequency_conf = frequency_prob if frequency_prob >= 0.5 else (1.0 - frequency_prob)
 
         # Return structured breakdown dictionary
         return {
@@ -193,6 +217,7 @@ class GUARDModel(nn.Module):
             "frequency_logit": frequency_logit,
             "frequency_prob": frequency_prob,
             "frequency_confidence": frequency_conf,
+            "frequency_enabled": self.use_frequency,
         }
 
     @torch.no_grad()
@@ -251,11 +276,16 @@ class GUARDModel(nn.Module):
         # Extract independent stream breakdown
         stream_breakdown = self.compute_stream_breakdown(x)
 
-        # Dual-pathway parallel scorer combination (Score Fusion Mode)
-        # Combines spatial stream score and frequency stream score using dynamic gating weights
         sp_prob = stream_breakdown.get("spatial_prob", prob)
-        fq_prob = stream_breakdown.get("frequency_prob", prob)
-        dual_score = (gate_score * sp_prob) + ((1.0 - gate_score) * fq_prob)
+        if self.use_frequency:
+            fq_prob = stream_breakdown.get("frequency_prob", prob)
+            dual_score = (gate_score * sp_prob) + ((1.0 - gate_score) * fq_prob)
+            freq_gate_ratio = 1.0 - gate_score
+        else:
+            dual_score = sp_prob
+            gate_score = 1.0
+            freq_gate_ratio = 0.0
+
         stream_breakdown["combined_dual_score"] = dual_score
         stream_breakdown["dual_score_fake"] = bool(dual_score >= thresh)
 
@@ -269,7 +299,8 @@ class GUARDModel(nn.Module):
             "confidence": confidence,
             "threshold": thresh,
             "spatial_gating_ratio": gate_score,
-            "frequency_gating_ratio": 1.0 - gate_score,
+            "frequency_gating_ratio": freq_gate_ratio,
+            "ablation_mode": "dual_stream" if self.use_frequency else "spatial_only",
             "stream_breakdown": stream_breakdown,
             "combined_dual_score": dual_score,
         }
@@ -309,11 +340,12 @@ class GUARDModel(nn.Module):
             pooled_spatial = torch.mean(spatial_fmaps, dim=(-2, -1))
             proj_spatial = self.spatial_stream.proj(pooled_spatial)
 
-            # 3. Frequency stream forward
-            f_frequency = self.frequency_stream(x_in)
-
-            # 4. Fusion and classification head
-            f_fused, _ = self.fusion(proj_spatial, f_frequency)
+            # 3-4. Frequency stream forward + fusion (or spatial projection in ablation mode)
+            if self.use_frequency and self.frequency_stream is not None and self.fusion is not None:
+                f_frequency = self.frequency_stream(x_in)
+                f_fused, _ = self.fusion(proj_spatial, f_frequency)
+            else:
+                f_fused = self.spatial_proj(proj_spatial)
             logit = self.head(f_fused)[0, 0]
             prob = torch.sigmoid(logit)
 
@@ -381,8 +413,11 @@ class GUARDModel(nn.Module):
         with torch.no_grad():
             pred_info = self.predict(x, threshold=threshold)
 
-            # 2. Extract 2D FFT Magnitude Spectrum (1, 3, H, W)
-            spectrum = self.frequency_stream.compute_spectrum(x)
+            # 2. Extract 2D FFT Magnitude Spectrum (1, 3, H, W) for UI visualization
+            if self.frequency_stream is not None:
+                spectrum = self.frequency_stream.compute_spectrum(x)
+            else:
+                spectrum = FourierTransform2D(eps=self.config.frequency.eps).to(x.device)(x)
 
         # 3. Compute Grad-CAM Spatial Artifact Heatmap
         try:
@@ -401,10 +436,28 @@ class GUARDModel(nn.Module):
         }
 
 
+def checkpoint_uses_frequency(checkpoint: Any) -> bool:
+    """Infers whether a loaded checkpoint dict belongs to dual-stream or spatial-only mode."""
+    if not isinstance(checkpoint, dict):
+        return True
+    if "use_frequency" in checkpoint:
+        return bool(checkpoint["use_frequency"])
+    if "spatial_only" in checkpoint:
+        return not bool(checkpoint["spatial_only"])
+    state_dict = checkpoint.get("model_state_dict", checkpoint)
+    if isinstance(state_dict, dict):
+        has_spatial_proj = any(str(k).startswith("spatial_proj.") for k in state_dict.keys())
+        has_freq = any(str(k).startswith("frequency_stream.") for k in state_dict.keys())
+        if has_spatial_proj and not has_freq:
+            return False
+    return True
+
+
 def load_guard_checkpoint(
     checkpoint_path: Union[str, Path] = "checkpoints/guard_model.pth",
     device: Optional[torch.device] = None,
     config: Optional[GuardConfig] = None,
+    use_frequency: Optional[bool] = None,
 ) -> Tuple[GUARDModel, bool, Dict[str, Any]]:
     """
     Safely loads trained GUARD model weights if available, or initializes an
@@ -414,6 +467,8 @@ def load_guard_checkpoint(
         checkpoint_path (Union[str, Path]): Path to checkpoint weights file.
         device (Optional[torch.device]): Target compute device.
         config (Optional[GuardConfig]): Model configuration.
+        use_frequency (Optional[bool]): Explicit frequency stream toggle. If None,
+            automatically inferred from checkpoint metadata/keys (defaults to True).
 
     Returns:
         Tuple[GUARDModel, bool, Dict[str, Any]]:
@@ -426,9 +481,6 @@ def load_guard_checkpoint(
 
     # Assign config dataclass
     cfg = config or default_config
-
-    # Instantiate model architecture
-    model = GUARDModel(config=cfg)
 
     # Resolve file path dynamically: handle relative paths against configured checkpoints_dir
     ckpt_path = Path(checkpoint_path)
@@ -443,6 +495,7 @@ def load_guard_checkpoint(
 
     # Tracking metadata
     is_trained = False
+    resolved_use_freq = True if use_frequency is None else bool(use_frequency)
     status_info: Dict[str, Any] = {
         "status": "untrained",
         "checkpoint_path": str(ckpt_path),
@@ -450,6 +503,7 @@ def load_guard_checkpoint(
         "epoch": None,
         "loss": None,
         "accuracy": None,
+        "use_frequency": resolved_use_freq,
     }
 
     # 1. Check primary requested checkpoint path
@@ -460,31 +514,46 @@ def load_guard_checkpoint(
     elif fallback_best.is_file():
         chosen_path = fallback_best
 
-    # Load weights if a valid checkpoint was found
+    checkpoint_obj = None
     if chosen_path is not None:
         try:
-            checkpoint = torch.load(chosen_path, map_location=target_device)
+            checkpoint_obj = torch.load(chosen_path, map_location=target_device)
+            if use_frequency is None:
+                resolved_use_freq = checkpoint_uses_frequency(checkpoint_obj)
+        except Exception as err:
+            is_trained = False
+            status_info["status"] = "load_error"
+            status_info["message"] = f"Failed to load weights from {chosen_path}: {str(err)}"
+            app_logger.warning(f"Error reading checkpoint {chosen_path}: {err}")
+
+    # Instantiate model architecture with matching frequency stream setting
+    model = GUARDModel(config=cfg, use_frequency=resolved_use_freq)
+    status_info["use_frequency"] = resolved_use_freq
+
+    # Load weights if a valid checkpoint was read
+    if chosen_path is not None and checkpoint_obj is not None:
+        try:
             # Extract state dict (handling raw dict or nested dict)
-            if isinstance(checkpoint, dict) and "model_state_dict" in checkpoint:
-                model.load_state_dict(checkpoint["model_state_dict"])
-                status_info["epoch"] = checkpoint.get("epoch")
-                status_info["loss"] = checkpoint.get("loss")
-                status_info["accuracy"] = checkpoint.get("accuracy")
-            elif isinstance(checkpoint, dict):
-                model.load_state_dict(checkpoint)
+            if isinstance(checkpoint_obj, dict) and "model_state_dict" in checkpoint_obj:
+                model.load_state_dict(checkpoint_obj["model_state_dict"])
+                status_info["epoch"] = checkpoint_obj.get("epoch")
+                status_info["loss"] = checkpoint_obj.get("loss")
+                status_info["accuracy"] = checkpoint_obj.get("accuracy")
+            elif isinstance(checkpoint_obj, dict):
+                model.load_state_dict(checkpoint_obj)
 
             is_trained = True
             status_info["status"] = "calibrated"
             status_info["checkpoint_path"] = str(chosen_path)
             status_info["message"] = f"Calibrated weights loaded successfully from: {chosen_path.name}"
-            app_logger.info(f"Loaded trained GUARD weights from {chosen_path}")
+            app_logger.info(f"Loaded trained GUARD weights from {chosen_path} (use_frequency={resolved_use_freq})")
 
         except Exception as err:
             is_trained = False
             status_info["status"] = "load_error"
             status_info["message"] = f"Failed to load weights from {chosen_path}: {str(err)}"
             app_logger.warning(f"Error loading checkpoint {chosen_path}: {err}")
-    else:
+    elif chosen_path is None:
         app_logger.warning(
             f"No checkpoint found at '{ckpt_path}'. Operating in UNTRAINED fallback state."
         )
