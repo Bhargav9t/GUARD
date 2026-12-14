@@ -1,0 +1,32 @@
+{
+    "accuracy": 0.979818570991744,
+    "precision": 0.9721596724667348,
+    "recall": 0.9871128663479526,
+    "f1_score": 0.9795792079207921,
+    "auc_roc": 0.9981073789233008,
+    "average_precision": 0.9980011850661382,
+    "eer": 0.02018106422781124,
+    "eer_threshold": 0.7232756018638611,
+    "true_negatives": 9728,
+    "false_positives": 272,
+    "false_negatives": 124,
+    "true_positives": 9498,
+    "dataset_name": "In-Distribution (data\\external\\cifake\\test)",
+    "total_samples": 19622,
+    "real_count": 10000,
+    "fake_count": 9622,
+    "mean_prob_real": 0.03695353865623474,
+    "mean_prob_fake": 0.9809151887893677,
+    "score_separation": 0.9439616501331329,
+    "train_overlap_total": 0,
+    "is_disjoint_from_train": true,
+    "contamination_check": {
+        "hash_algorithm": "sha256",
+        "dataset_name": "In-Distribution (data\\external\\cifake\\test)",
+        "eval_files_hashed": 19622,
+        "train_hashes_checked": 99080,
+        "train_source": "dir:data\\external\\cifake\\train",
+        "train_overlap_total": 0,
+        "is_disjoint_from_train": true
+    }
+}
